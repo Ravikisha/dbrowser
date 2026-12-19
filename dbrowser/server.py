@@ -546,7 +546,9 @@ def create_app(
             "headless": cfg.headless,
             "show_actions": cfg.show_actions,
             "decision_model": cfg.decision_model,
+            "llm_backend": cfg.llm_backend,
             "llm_model": cfg.llm_model,
+            "llm_configured": state.get("llm") is not None,
             "auth": not registry.open_mode,
         }
 
@@ -576,6 +578,7 @@ def create_app(
             close_when_done=body.close_when_done,
         )
         if body.agents == "many" or team_body.tab_ids:
+            _require_llm("team runs (agents=many / tab_ids)")
             return {"id": _start_team(c, team_body)["id"], "status": "planning", "kind": "team"}
         if body.agents == "auto" and not body.extract and len(body.goal.splitlines()) < 2:
             try:
@@ -606,7 +609,7 @@ def create_app(
                     return {"id": team["id"], "status": "planning", "kind": "team", "route": team["route"]}
             except Exception:
                 pass
-        elif body.agents == "auto" and len(body.goal.splitlines()) >= 2:
+        elif body.agents == "auto" and len(body.goal.splitlines()) >= 2 and state["llm"] is not None:
             return {"id": _start_team(c, team_body)["id"], "status": "planning", "kind": "team"}
         job = _submit(c, _task_from(body), body.browser, body.tab_id, body.extract)
         return {"id": job["id"], "status": "running", "browser": job["browser"], "kind": "task"}
@@ -723,6 +726,14 @@ def create_app(
         return wf.to_dict()
 
     # ------------------------------------------------------------------ teams (multiple cursors)
+    def _require_llm(feature: str) -> None:
+        if state.get("llm") is None:
+            raise HTTPException(
+                503,
+                f"{feature} needs a generative model but none is configured. Set GEMINI_API_KEY, or "
+                "DB_LLM_BACKEND=openai with DB_LLM_BASE_URL (and DB_LLM_MODEL) for an OpenAI-compatible server.",
+            )
+
     async def _run_team(team: dict, client: Client, body: TeamIn) -> None:
         led = Ledger(cfg.prices)
         try:
@@ -863,6 +874,7 @@ def create_app(
     @app.post("/teams")
     async def create_team(body: TeamIn, c: Client = Depends(auth)):
         _check_budget(c)
+        _require_llm("team runs (goal splitting and merging)")
         return {"id": _start_team(c, body)["id"], "status": "planning", "kind": "team"}
 
     @app.get("/teams/{team_id}")
@@ -930,6 +942,7 @@ def create_app(
     # ------------------------------------------------------------------ extraction
     @app.post("/extract")
     async def extract(body: ExtractIn, c: Client = Depends(auth)):
+        _require_llm("/extract")
         if body.tab_id is None and not body.url:
             raise HTTPException(400, "give tab_id or url")
         tab_id = body.tab_id

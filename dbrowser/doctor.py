@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import sys
+import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -46,6 +47,73 @@ def check_packages() -> Result:
     if not missing:
         return Result("packages", PASS, "all required packages import")
     return Result("packages", FAIL, "missing: " + ", ".join(missing), "Run: pip install -U dbrowser")
+
+
+def _llm_backend_name() -> str:
+    return (os.environ.get("DB_LLM_BACKEND") or "gemini").strip().lower()
+
+
+def check_llm_backend(online: bool = False) -> Result:
+    """The configured generative (fallback) backend: known name, key present when it needs one, and with
+    --online the OpenAI-compatible base URL answers."""
+    from .config import Config
+    from .generative import available_llm_backends
+
+    name = _llm_backend_name()
+    if name not in available_llm_backends():
+        return Result(
+            "llm backend",
+            FAIL,
+            f"unknown DB_LLM_BACKEND {name!r}",
+            "Available: " + ", ".join(available_llm_backends()) + ". See docs/pluggable-llm.md.",
+        )
+    if name == "gemini":
+        r = check_api_key()
+        return Result("llm backend", r.status, "gemini: " + r.detail, r.hint)
+    if name == "openai":
+        cfg = Config()
+        local = _is_local_url(cfg.llm_base_url)
+        base = f"openai-compatible at {cfg.llm_base_url}, model {cfg.llm_model}"
+        if not cfg.llm_api_key and not local:
+            return Result(
+                "llm backend",
+                FAIL,
+                f"{base}: no API key",
+                "Set DB_LLM_API_KEY (or OPENAI_API_KEY). Local servers (Ollama, LM Studio) do not need one.",
+            )
+        key_note = "key set" if cfg.llm_api_key else "no key (local server)"
+        if online:
+            err = _probe_openai(cfg)
+            if err:
+                return Result(
+                    "llm backend", FAIL, f"{base}: {err}", "Check DB_LLM_BASE_URL, DB_LLM_API_KEY and that the server is running."
+                )
+            return Result("llm backend", PASS, f"{base}, {key_note}, reachable")
+        return Result("llm backend", PASS, f"{base}, {key_note} (reachability not tested, use --online)")
+    return Result("llm backend", PASS, f"custom backend {name!r} (not checked)")
+
+
+def _is_local_url(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    host = (urlparse(url).hostname or "").lower()
+    return host in LOCAL_HOSTS or host == "host.docker.internal"
+
+
+def _probe_openai(cfg, timeout: float = 5.0) -> str:
+    """GET {base}/models. Returns "" when the server answers, else a short error (never includes the key)."""
+    req = urllib.request.Request(cfg.llm_base_url.rstrip("/") + "/models")
+    if cfg.llm_api_key:
+        req.add_header("Authorization", f"Bearer {cfg.llm_api_key}")
+    try:
+        urllib.request.urlopen(req, timeout=timeout).close()
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return f"server answered HTTP {e.code} (key rejected)"
+        return "" if e.code == 404 else f"server answered HTTP {e.code}"  # 404: no /models route, but it is up
+    except Exception as e:
+        return f"not reachable ({type(e).__name__})"
+    return ""
 
 
 def check_api_key() -> Result:
@@ -210,7 +278,7 @@ def run_checks(online: bool = False, launch: bool = True, host: str = "127.0.0.1
     out = [
         check_python(),
         check_packages(),
-        check_api_key(),
+        check_llm_backend(online),
         check_chromium(launch),
         check_extension(),
         check_port(port, host),
@@ -218,7 +286,10 @@ def run_checks(online: bool = False, launch: bool = True, host: str = "127.0.0.1
         check_token(host),
     ]
     if online:
-        out.append(check_decisions_api())
+        if (os.environ.get("DB_DECISION_BACKEND") or "gemini").strip().lower() == "gemini":
+            out.append(check_decisions_api())
+        else:
+            out.append(Result("decisions api", PASS, "skipped (decision backend is not gemini)"))
     return out
 
 
