@@ -607,6 +607,9 @@ class Agent:
         if self._evidence:
             note["by"] = "page_changed"
             return True
+        if not self.cfg.use_decision:  # LLM-only baseline: no decision model to ask
+            note["by"] = "baseline"
+            return True
         if self._verify_rejects >= 2:
             note["by"] = "cap"
             return True
