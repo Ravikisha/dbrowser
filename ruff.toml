@@ -1,0 +1,19 @@
+line-length = 130
+target-version = "py311"
+extend-exclude = ["extension-ui", "extension", "docs", "bench", ".venv"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "RUF100"]
+ignore = [
+  "E501",   # long lines are fine in tables and prompts
+  "B008",   # FastAPI Depends() in defaults
+  "UP007",  # keep X | Y style as already used
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["B011", "B017"]
+"scripts/*" = ["E402"]
+"examples/*" = ["E402"]
+
+[format]
+quote-style = "double"

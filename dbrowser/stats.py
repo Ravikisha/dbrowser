@@ -14,6 +14,9 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+from .redact import enabled as redact_enabled
+from .redact import redact_obj
+
 
 def job_record(job_id: str, client: str, goal: str, browser: str, kind: str, result: dict) -> dict:
     steps = result.get("steps") or []
@@ -25,7 +28,12 @@ def job_record(job_id: str, client: str, goal: str, browser: str, kind: str, res
             "usage": result.get("usage") or {}, "wall_ms": result.get("wall_ms", 0)}
 
 
-def append_job(trace_dir: str, rec: dict) -> None:
+def append_job(trace_dir: str, rec: dict, redact: bool | None = None) -> None:
+    """Append one finished job. Strings are masked (goal text may hold secrets) unless redaction is off."""
+    if redact is None:
+        redact = redact_enabled()
+    if redact:
+        rec = redact_obj(rec)
     p = Path(trace_dir) / "jobs.jsonl"
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a", encoding="utf-8") as f:

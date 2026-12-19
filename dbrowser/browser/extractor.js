@@ -120,6 +120,11 @@
         inViewport: top + r.height > 0 && left + r.width > 0 && top < topVh && left < topVw,
       };
       if (depth > 0) item.frame = depth;
+      // aria-label wins over visible text in the name; keep what the user sees too (approval backstop checks both).
+      if (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) {
+        const vis = clean(el.innerText, 60);
+        if (vis && vis.toLowerCase() !== item.name.toLowerCase()) item.vis = vis;
+      }
       if (tag === "a") item.href = clean(el.getAttribute("href"), 100);
       if (tag === "input" || tag === "textarea") {
         item.inputType = (el.type || "text").toLowerCase();

@@ -154,6 +154,12 @@ def main() -> None:
     ca.add_argument("name", nargs="?")
     ca.add_argument("--admin", action="store_true")
     sub.add_parser("mcp", help="MCP stdio server (bridge to a running backend; env DB_SERVER)")
+    tr = sub.add_parser("traces", help="traces prune --older-than DAYS [--dry-run] | traces redact FILE [--out PATH]")
+    tr.add_argument("action", choices=["prune", "redact"])
+    tr.add_argument("file", nargs="?")
+    tr.add_argument("--older-than", type=float, default=None, metavar="DAYS")
+    tr.add_argument("--dry-run", action="store_true")
+    tr.add_argument("--out", default=None)
     args = p.parse_args()
 
     for stream in (sys.stdout, sys.stderr):
@@ -214,6 +220,21 @@ def main() -> None:
         else:
             for c in reg.list():
                 print(f"{c.id:10} {c.name:20} admin={c.admin} rules={c.rules}")
+    elif args.cmd == "traces":
+        from .retention import prune
+        from .redact import redact_file
+
+        cfg = Config()
+        if args.action == "prune":
+            days = args.older_than if args.older_than is not None else cfg.trace_retention_days
+            if days <= 0:
+                raise SystemExit("traces prune --older-than DAYS (or set DB_TRACE_RETENTION_DAYS)")
+            print(prune(cfg.trace_dir, days, args.dry_run, cfg.data_dir).summary())
+        else:
+            if not args.file:
+                raise SystemExit("traces redact FILE")
+            out, n = redact_file(args.file, args.out)
+            print(f"wrote {out} ({n} line(s) changed). Read it before sharing: redaction is best effort.")
     elif args.cmd == "mcp":
         from .mcp_server import main as mcp_main
 
