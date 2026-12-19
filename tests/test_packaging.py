@@ -117,3 +117,32 @@ def test_release_notes_cli(tmp_path, capsys):
     assert rn.main([]) == 2
     f.write_text("# nothing\n", encoding="utf-8")
     assert rn.main(["v1.0.0", str(f)]) == 1
+
+def test_dockerfile_is_sane():
+    d = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "python:3.12-slim" in d and "USER app" in d and "HEALTHCHECK" in d and "/health" in d
+    assert 'ENTRYPOINT ["dbrowser"]' in d and "0.0.0.0" in d and "DB_API_TOKEN" in d
+
+
+def test_compose_binds_localhost_and_uses_env_file():
+    c = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "127.0.0.1:8000:8000" in c and "env_file" in c and "/data" in c
+
+
+def test_serve_refuses_public_host_without_token(monkeypatch):
+    monkeypatch.delenv("DB_API_TOKEN", raising=False)
+    monkeypatch.setattr(sys, "argv", ["dbrowser", "serve", "--host", "0.0.0.0"])
+    with pytest.raises(SystemExit) as e:
+        cli.main()
+    assert "DB_API_TOKEN" in str(e.value)
+
+
+def test_workflows_exist_and_pypi_is_manual_only():
+    yaml = pytest.importorskip("yaml")
+    wf = ROOT / ".github" / "workflows"
+    for name in ("docker.yml", "release.yml", "pypi.yml"):
+        assert (wf / name).is_file()
+    pypi = yaml.safe_load((wf / "pypi.yml").read_text(encoding="utf-8"))
+    triggers = pypi.get("on", pypi.get(True))
+    assert list(triggers) == ["workflow_dispatch"]
+    assert "ghcr.io/ravikisha/dbrowser" in (wf / "docker.yml").read_text(encoding="utf-8")
