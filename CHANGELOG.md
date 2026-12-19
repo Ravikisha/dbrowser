@@ -5,6 +5,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Pluggable generative (fallback) model. `DB_LLM_BACKEND` selects the backend (default `gemini`, unchanged), with `register_llm_backend()`, `available_llm_backends()` and the `dbrowser.llm_backends` entry point group, mirroring the decision backends.
+- `openai` LLM backend for any OpenAI-compatible Chat Completions API (OpenAI, OpenRouter, Together, Groq, Ollama, LM Studio, llama.cpp, vLLM): JSON mode with text fallback, tool calling for actions, image input, token accounting, one retry on 429. Configure with `DB_LLM_BASE_URL`, `DB_LLM_API_KEY` (or `OPENAI_API_KEY`), `DB_LLM_MODEL`, `DB_LLM_PRICE_IN` and `DB_LLM_PRICE_OUT` (cost defaults to $0 for non-Gemini models). It has no Computer Use route. See docs/pluggable-llm.md.
+- `dbrowser doctor` checks the configured LLM backend (key present, and base URL reachable with `--online`).
+
+### Fixed
+- Server features that need an LLM (`/extract`, team runs, goal splitting) crashed with a NoneType error when no LLM was configured. They now return HTTP 503 with a message saying how to configure one.
 ## [0.3.1] - 2026-12-19
 
 ### Fixed
