@@ -99,7 +99,7 @@ class HeuristicDecisionClient:
         for name, q in questions.items():
             if name == "target":
                 continue
-            if name == "done":
+            if name in ("done", "verified"):
                 out[name] = self._done(goal, change)
             elif name == "answer":
                 out[name] = Answer("noul", 0.9, yes=0.05)

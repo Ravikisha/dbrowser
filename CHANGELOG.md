@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Fixed
+- The agent no longer scrolls when a confident, visible element exists or the page has nothing below. This removed a scroll step and an LLM escalation from the demo shop run.
 - Extension: starting several agents of one team at once could create several tab groups. Group calls are now serialised per run.
 
 ### Changed
@@ -13,6 +14,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The extension test no longer writes screenshots to a hard-coded path. Set `DB_TEST_SHOTS_DIR` to keep them.
 
 ### Added
+- Pluggable decision backends: `DB_DECISION_BACKEND`, `register_backend()`, the `dbrowser.decision_backends` entry point group, and an offline `heuristic` backend. See `docs/pluggable-decision.md`.
+- Finish verification (`DB_OPT_VERIFY_DONE`, default on): goals that change something need evidence on the page before the run is reported as finished. See `docs/finish-verification.md`.
 - Multi-agent demo videos (`docs/assets/team.*`, `tabs.*`) and `scripts/record_tabs_demo.py` to regenerate the tabs clip.
 - Logo and social preview image (`docs/assets/`); the extension icons now use the new mark.
 - `examples/demo-shop`, a styled static shop to try the agent on, and README demo GIF and screenshots.

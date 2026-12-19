@@ -67,7 +67,9 @@ async def test_vision_route_sends_screenshot(driver, cfg, site_url):
         shots.append(shot)
         return Action("finish", answer="seen")
 
-    res = await Agent(driver, FakeDecisionClient(wants_vision), FakeLLM(llm_policy), cfg).run(shop_task(site_url))
+    t = shop_task(site_url)
+    t.goal, t.success_text_contains = "Look at the laptop listings", None  # read-only goal: no finish verification
+    res = await Agent(driver, FakeDecisionClient(wants_vision), FakeLLM(llm_policy), cfg).run(t)
     assert res.status == "finished" and shots[0] and shots[0][:2] == b"\xff\xd8"
     assert res.usage["image_tokens"] == 280
 
@@ -174,6 +176,7 @@ async def test_no_scroll_when_page_has_nothing_below(driver, cfg, site_url):
         a["route"] = Answer("choice", 0.95, choice="scroll", probabilities={"scroll": 0.95})
         return a
 
+    cfg.opt_verify_done = False
     llm = FakeLLM(lambda p, s: Action("finish", answer="stop"))
     t = shop_task(site_url)
     t.start_url = f"{site_url}/product.html?name=Phone"
@@ -191,3 +194,101 @@ async def test_scroll_still_used_when_target_is_below(driver, cfg, site_url):
     llm = FakeLLM(lambda p, s: Action("finish", answer="stop"))
     res = await Agent(driver, FakeDecisionClient(policy), llm, cfg).run(shop_task(site_url))  # index.html is long
     assert res.steps[0].action["kind"] == "scroll" and res.steps[0].action["source"] == "decision"
+
+
+# ---------------------------------------------------------------- finish verification (DB_OPT_VERIFY_DONE)
+def _premature_done(verified_yes=0.05):
+    """Decision model that claims 'done' as soon as the product page is open, before Add to cart was clicked."""
+    seen = {"verify": 0}
+
+    def policy(inputs, qs):
+        if set(qs) == {"verified"}:
+            seen["verify"] += 1
+            return {"verified": Answer("noul", 0.95, yes=verified_yes)}
+        a = heuristic_policy(inputs, qs)
+        if "product.html" in inputs[0]["text"]:
+            a["done"] = Answer("noul", 0.97, yes=0.97)
+        return a
+
+    return policy, seen
+
+
+async def test_premature_done_is_caught_by_verifier(driver, cfg, site_url):
+    policy, seen = _premature_done()
+    t = shop_task(site_url)  # oracle still decides success: the agent must go on and click Add to cart
+    res = await Agent(driver, FakeDecisionClient(policy), FakeLLM(lambda p, s: Action("finish", answer="x")), cfg).run(t)
+    first = next(s for s in res.steps if "product.html" in s.url)
+    assert seen["verify"] >= 1
+    assert (first.decision or {}).get("verify", {}).get("rejected") is True
+    assert res.status == "success"  # it carried on and really added the item
+
+
+async def test_verifier_rejection_is_capped(driver, cfg, site_url):
+    policy, seen = _premature_done()
+    t = shop_task(site_url)
+    t.success_text_contains = None
+    llm = FakeLLM(lambda p, s: Action("finish", answer="x"))
+    res = await Agent(driver, FakeDecisionClient(policy), llm, cfg).run(t)
+    assert seen["verify"] <= 3 and res.status == "finished"  # never loops forever
+
+
+async def test_verifier_accepts_when_decision_confirms(driver, cfg, site_url):
+    policy, seen = _premature_done(verified_yes=0.95)
+    t = shop_task(site_url)
+    t.success_text_contains = None
+    res = await Agent(driver, FakeDecisionClient(policy), FakeLLM(never_llm), cfg).run(t)
+    assert res.status == "finished" and seen["verify"] == 1
+
+
+async def test_verifier_off_switch(driver, cfg, site_url):
+    cfg.opt_verify_done = False
+    policy, seen = _premature_done()
+    t = shop_task(site_url)
+    t.success_text_contains = None
+    res = await Agent(driver, FakeDecisionClient(policy), FakeLLM(never_llm), cfg).run(t)
+    assert res.status == "finished" and seen["verify"] == 0
+
+
+async def test_happy_path_needs_no_extra_step_or_question(driver, cfg, site_url):
+    """Done is claimed only after Add to cart changed the page: evidence is free, same steps, no verify call."""
+    seen = {"verify": 0}
+
+    def policy(inputs, qs):
+        if set(qs) == {"verified"}:
+            seen["verify"] += 1
+        a = heuristic_policy(inputs, qs)
+        if "Added to cart" in inputs[0]["text"]:
+            a["done"] = Answer("noul", 0.97, yes=0.97)
+        return a
+
+    t = shop_task(site_url)
+    t.success_text_contains = None
+    res = await Agent(driver, FakeDecisionClient(policy), FakeLLM(never_llm), cfg).run(t)
+    assert res.status == "finished" and seen["verify"] == 0
+    assert [s.action["kind"] for s in res.steps] == ["type", "click", "click", "click", "finish"]
+    assert res.steps[-1].decision["verify"]["by"] == "page_changed"
+
+
+async def test_read_only_goal_skips_verification(driver, cfg, site_url):
+    policy, seen = _premature_done()
+    t = Task(goal="Look at the laptop listings", start_url=f"{site_url}/product.html?name=Laptop", max_steps=3)
+    res = await Agent(driver, FakeDecisionClient(policy), FakeLLM(never_llm), cfg).run(t)
+    assert res.status == "finished" and seen["verify"] == 0
+
+
+async def test_llm_finish_without_evidence_is_rejected_once(driver, cfg, site_url):
+    def dec(inputs, qs):
+        a = heuristic_policy(inputs, qs) if "verified" not in qs else {"verified": Answer("noul", 0.95, yes=0.05)}
+        if "target" in qs:
+            a["target"] = Answer("choice", 0.2, choice="none")
+        return a
+
+    calls = []
+
+    def llm_policy(prompt, shot):
+        calls.append(prompt)
+        return Action("finish", answer="done")
+
+    res = await Agent(driver, FakeDecisionClient(dec), FakeLLM(llm_policy), cfg).run(shop_task(site_url))
+    assert any(s.escalated == "verify_rejected" for s in res.steps)
+    assert len(calls) >= 2  # asked again after the rejection
