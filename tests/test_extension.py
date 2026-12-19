@@ -461,3 +461,57 @@ async def test_coordinate_click_and_team_tabs_close(server, ext_browser, site_ur
                     break
                 await asyncio.sleep(0.1)
             assert len(ext_browser.pages) <= before  # the agents' tabs were closed
+
+
+# ---------------------------------------------------------------- races (regression tests for the flake hunt)
+async def _wait_ext(c, H):
+    for _ in range(100):
+        if (await c.get("/health", headers=H)).json()["extension"]:
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError("extension never connected")
+
+
+async def test_concurrent_team_tabs_share_one_group(server, ext_browser):
+    """addToGroup was query-then-create across awaits: tabs opened at the same moment each made their own group."""
+    sw = ext_browser.service_workers[0]
+    n = await sw.evaluate("""async () => {
+        await Promise.all([0, 1, 2, 3, 4].map((i) => handle("open", {url: "about:blank", tile: {count: 5, index: i, layout: "tabs"}})));
+        return (await chrome.tabGroups.query({title: GROUP_TITLE})).length;
+    }""")
+    assert n == 1, f"{n} 'dbrowser' groups for one team"
+
+
+async def test_concurrent_tile_windows_share_one_measurement(server, ext_browser):
+    """tileBase() cached after its await: agents opening together measured each other's new tiled windows."""
+    sw = ext_browser.service_workers[0]
+    sizes = await sw.evaluate("""async () => {
+        tileBounds = null; tileAt = 0;
+        const r = await Promise.all([0, 1, 2].map((i) => handle("open", {url: "about:blank", tile: {count: 3, index: i, layout: "windows"}})));
+        const tabs = await Promise.all(r.map((x) => chrome.tabs.get(x.tabId)));
+        const wins = await Promise.all(tabs.map((t) => chrome.windows.get(t.windowId)));
+        return {base: tileBounds, w: wins.map((w) => w.width)};
+    }""")
+    assert sizes["base"]["width"] >= 960
+    assert len(set(sizes["w"])) == 1, sizes  # same column width for everyone: one shared base
+
+
+async def test_group_status_and_group_arrive_in_any_order(server, ext_browser):
+    """group_status racing group creation must end with the status painted on the finished group."""
+    sw = ext_browser.service_workers[0]
+    title = await sw.evaluate("""async () => {
+        const t = await chrome.tabs.create({url: "about:blank"});
+        const key = "race-" + Date.now();
+        await Promise.all([groupStatus(key, "finished"), groupRun(key, [t.id], "race title", "running"), groupStatus(key, "finished")]);
+        const g = (await chrome.tabGroups.query({})).find((x) => x.title.includes("race title"));
+        return g ? g.title : null;
+    }""")
+    assert title == "✓ race title", title
+
+
+async def test_extension_commands_have_deadlines(server, ext_browser):
+    sw = ext_browser.service_workers[0]
+    msg = await sw.evaluate("""withTimeout("click", new Promise(() => {}), 50).then(() => "resolved", (e) => e.message)""")
+    assert "'click' did not finish within 0.05s" in msg and "frozen" in msg
+    ok = await sw.evaluate("""withTimeout("tabs", Promise.resolve(7), 50)""")
+    assert ok == 7

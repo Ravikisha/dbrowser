@@ -209,6 +209,7 @@ def create_app(cfg: Config | None = None, decision: DecisionBackend | None = Non
     workflows = WorkflowStore(data / "workflows.json")
     runs = RunStore(data / "runs.sqlite")
     state: dict = {"jobs": {}, "manual": {}, "obs": {}, "teams": {}}
+    background: set[asyncio.Task] = set()  # strong refs to fire-and-forget tasks
 
     # ------------------------------------------------------------------ jobs
     def _hub_fire(hub, op: str, **kw) -> None:
@@ -221,7 +222,11 @@ def create_app(cfg: Config | None = None, decision: DecisionBackend | None = Non
                 await hub.call(op, timeout=10, **kw)
             except Exception:  # noqa: BLE001
                 pass
-        asyncio.create_task(go())
+        # The loop only keeps a weak reference to a task: without our own, a pending status paint can be
+        # garbage-collected before it ever runs (a flaky "group never turned green").
+        t = asyncio.create_task(go())
+        background.add(t)
+        t.add_done_callback(background.discard)
 
     def _mode(m: str | None) -> str:
         return m if m in MODES else "ask"
@@ -866,7 +871,7 @@ def create_app(cfg: Config | None = None, decision: DecisionBackend | None = Non
         if hub.connected:
             return {"tab_id": (await hub.call("open", url=body.url, timeout=60))["tabId"], "source": "extension"}
         page = await pool.manual_page()
-        tid = -(len(state["manual"]) + 1)
+        tid = -(len(state["manual"]) + 1)  # no await between this and the write below: safe
         state["manual"][tid] = (c.id, page)
         if body.url and body.url != "about:blank":
             await PageDriver(page, cfg).goto(body.url)

@@ -57,7 +57,8 @@ async function connect() {
     if (m.type === "event") return onEvent(m);
     if (m.id == null) return;
     try {
-      const result = await handle(m.op, m.args || {});
+      const args = m.args || {};
+      const result = await withTimeout(m.op, handle(m.op, args), m.op === "settle" ? (args.cap || 3000) * 4 + 5000 : undefined);
       sock.send(JSON.stringify({ id: m.id, ok: true, result: result === undefined ? null : result }));
     } catch (e) {
       sock.send(JSON.stringify({ id: m.id, ok: false, error: String((e && e.message) || e) }));
@@ -102,6 +103,16 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
 });
 connect();
 
+// Every command gets a deadline: a frozen tab or a page stuck in a dialog must come back as an error the agent can
+// act on, not as a promise that never settles. (The backend has its own, slightly longer, timeout per call.)
+const OP_TIMEOUT_MS = { open: 55000, navigate: 50000, back: 25000, settle: 40000, screenshot: 18000, highlight: 9000 };
+function withTimeout(op, p, ms = OP_TIMEOUT_MS[op] || 28000) {
+  p = Promise.resolve(p);
+  let t;
+  const limit = new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`'${op}' did not finish within ${ms / 1000}s (tab frozen, page busy or a dialog is open)`)), ms); });
+  return Promise.race([p, limit]).finally(() => clearTimeout(t));
+}
+
 // ------------------------------------------------------------------ run groups
 // Each run (task or team) gets its own tab group; the title prefix + colour show its status at a glance.
 const GROUP_STATUS = {
@@ -124,6 +135,19 @@ const groupLocks = new Map();
 function groupRun(key, tabIds, title, status) {
   const prev = groupLocks.get(key) || Promise.resolve();
   const run = prev.then(() => groupRunNow(key, tabIds, title, status));
+  groupLocks.set(key, run.catch(() => {}));
+  return run;
+}
+
+// group_status goes through the same chain, so it can never paint half-way through a group being built.
+function groupStatus(key, status) {
+  const prev = groupLocks.get(key) || Promise.resolve();
+  const run = prev.then(() => {
+    let g = runGroups.get(key);
+    if (!g) { g = { title: "dbrowser", status, gids: new Map(), early: true }; runGroups.set(key, g); }
+    g.status = status;
+    return paintGroup(key);
+  });
   groupLocks.set(key, run.catch(() => {}));
   return run;
 }
@@ -164,13 +188,21 @@ const tabColor = (tabId) => CURSOR_COLORS[Math.abs(tabId) % CURSOR_COLORS.length
 const cursorPos = new Map();
 let tileBounds = null; // remembered per team burst so all agents tile over the same area
 let tileAt = 0;
+let tilePending = null; // in-flight measurement: agents opening at once must share ONE reading
 async function tileBase() {
   if (tileBounds && Date.now() - tileAt < 15000) { tileAt = Date.now(); return tileBounds; }
-  let w;
-  try { w = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }); } catch { w = null; }
-  tileBounds = { left: w?.left ?? 0, top: w?.top ?? 0, width: Math.max(w?.width ?? 1280, 960), height: Math.max(w?.height ?? 800, 640) };
-  tileAt = Date.now();
-  return tileBounds;
+  // Without this, a second agent measured while the first one's new (focused, tiled) window already existed and
+  // tiled over that small window instead of the user's.
+  if (!tilePending) {
+    tilePending = (async () => {
+      let w;
+      try { w = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }); } catch { w = null; }
+      tileBounds = { left: w?.left ?? 0, top: w?.top ?? 0, width: Math.max(w?.width ?? 1280, 960), height: Math.max(w?.height ?? 800, 640) };
+      tileAt = Date.now();
+      return tileBounds;
+    })().finally(() => { tilePending = null; });
+  }
+  return tilePending;
 }
 chrome.tabs.onRemoved.addListener((id) => { for (const k of cursorPos.keys()) if (k.startsWith(`${id}:`)) cursorPos.delete(k); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -199,7 +231,16 @@ function waitNavigation(tabId, capMs) {
   });
 }
 
-async function addToGroup(tab) {
+// Query-then-create is a read-modify-write across awaits: tabs opened at the same moment (a team) each found no
+// "dbrowser" group and made their own. One chain per window keeps it to a single group.
+const addLocks = new Map();
+function addToGroup(tab) {
+  const prev = addLocks.get(tab.windowId) || Promise.resolve();
+  const run = prev.then(() => addToGroupNow(tab));
+  addLocks.set(tab.windowId, run.catch(() => {}));
+  return run;
+}
+async function addToGroupNow(tab) {
   try {
     const groups = await chrome.tabGroups.query({ title: GROUP_TITLE, windowId: tab.windowId });
     if (groups.length) await chrome.tabs.group({ tabIds: [tab.id], groupId: groups[0].id });
@@ -388,12 +429,7 @@ async function handle(op, a) {
     }
     case "close": await chrome.tabs.remove(a.tabId); return true;
     case "group": return groupRun(a.key, a.tabIds || [], a.title, a.status);
-    case "group_status": {
-      let g = runGroups.get(a.key);
-      if (!g) { g = { title: "dbrowser", status: a.status, gids: new Map(), early: true }; runGroups.set(a.key, g); }
-      g.status = a.status;
-      return paintGroup(a.key);
-    }
+    case "group_status": return groupStatus(a.key, a.status);
     case "activate": {
       const t = await chrome.tabs.update(a.tabId, { active: true });
       await chrome.windows.update(t.windowId, { focused: true });

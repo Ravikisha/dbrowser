@@ -55,6 +55,12 @@ class ExtensionHub:
     async def attach(self, ws: WebSocket, hello: dict) -> None:
         old, self._ws = self._ws, ws
         if old is not None:
+            # Answers to calls sent on the old socket can never arrive (the extension replies on the socket it
+            # received them on): fail them now instead of letting each wait out its full timeout.
+            for fut in self._pending.values():
+                if not fut.done():
+                    fut.set_exception(ExtensionError("extension reconnected; the request was lost"))
+            self._pending.clear()
             try:
                 await old.close(code=4002)
             except Exception:
@@ -92,9 +98,16 @@ class ExtensionHub:
         mid = next(self._ids)
         fut = asyncio.get_running_loop().create_future()
         self._pending[mid] = fut
-        await ws.send_text(json.dumps({"id": mid, "op": op, "args": args}))
         try:
-            return await asyncio.wait_for(fut, timeout)
+            try:
+                await ws.send_text(json.dumps({"id": mid, "op": op, "args": args}))
+            except Exception as e:  # noqa: BLE001 - socket died between the check above and the send
+                raise ExtensionError(f"could not send '{op}' to the extension: {type(e).__name__}") from e
+            try:
+                return await asyncio.wait_for(fut, timeout)
+            except asyncio.TimeoutError:
+                raise ExtensionError(f"extension did not answer '{op}' within {timeout:g}s "
+                                     "(tab frozen, page busy, or the extension's service worker is asleep)") from None
         finally:
             self._pending.pop(mid, None)
 
