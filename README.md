@@ -208,10 +208,10 @@ Twelve tasks on the demo shop, three repeats each, three variants (108 real-mode
 |---|---|---|---|---|
 | dbrowser, everything on | 36 / 36 | 2.0 | 86% | $0.00043 |
 | all savings off | 36 / 36 | 2.3 | 72% | $0.00064 |
-| large model only, no Decision 1 | 27 / 36 | 2.4 | 0% | $0.00080 |
+| large model only, no Decision 1 | 27 / 36 (9 quota errors) | 2.4 | 0% | $0.00080 |
 
-The large-model-only failures are all `error` runs (timeouts or API errors, I haven't found which), not wrong answers, so read that
-column as unreliable. This is a local suite on an easy site, not WebVoyager or WebArena. Method, caveats and run history are in
+The 9 large-model-only failures are almost certainly Gemini API quota errors (HTTP 429; I reproduced one), not wrong answers, so its
+success rate is not meaningful; I will re-run it when the quota allows. This is a local suite on an easy site, not WebVoyager or WebArena. Method, caveats and run history are in
 [docs/benchmarks.md](docs/benchmarks.md).
 
 On one-step lookups the large model's URL shortcut can come out cheaper, so the gap is biggest on multi-step work.
@@ -356,6 +356,11 @@ CI runs lint, the tests on Linux, Windows and macOS, the extension tests under x
 - [x] Docker image on GitHub Container Registry and wheels on every release
 - [ ] PyPI package (the publish workflow is ready, the PyPI account is not)
 - [ ] Chrome Web Store listing
+
+## Docs
+
+Guides and reference live at <https://ravikisha.github.io/dbrowser/> (source in [`docs/`](docs/)): pluggable decision models, finish
+verification, `doctor`, Docker, releasing, the threat model and the benchmark method.
 
 ## Research notes
 

@@ -31,16 +31,19 @@ are reproducible and cost almost nothing, but they say little about how the agen
 |---|---|---|---|---|---|---|---|
 | `full` | 36 / 36 | 2.0 | 86% | 2,441 | 45 | $0.00043 | 6.6 |
 | `none` | 36 / 36 | 2.3 | 72% | 3,163 | 84 | $0.00064 | 6.1 |
-| `llm_only` | 27 / 36 | 2.4 | 0% | 1,349 | 158 | $0.00080 | 12.8 (8.3 without the error runs) |
+| `llm_only` | 27 / 36 (9 quota errors) | 2.4 | 0% | 1,349 | 158 | $0.00080 | 12.8 (8.3 without the error runs) |
 
 Per task, `full` costs about 33% less than `none` and about 46% less than `llm_only`. Both gaps come from asking the large model
 for fewer decisions and fewer output tokens.
 
 ## How to read it
 
-- **The `llm_only` success rate is not an accuracy number.** All 9 of its failures have status `error` and took 24 to 32 seconds, which
-  looks like model-call timeouts or API errors in that baseline. Six of them are the two sign-up tasks, every time. I have not found
-  the cause. Treat its cost and speed as indicative and its success rate as unreliable.
+- **The `llm_only` success rate is not an accuracy number.** All 9 of its failures have status `error` and took 24 to 32 seconds.
+  Re-running one of them (the sign-up task) afterwards reproduced the cause: the Gemini API answered `HTTP 429, You exceeded your
+  current quota`, and after three failed calls in a row the agent gives up. The baseline makes by far the most large-model calls, so it
+  hit the quota first. All 9 failed rows have the same signature (status `error`, three failed actions), but the per-row error text
+  was not saved, so applying that cause to every row is an inference. Read the `llm_only` cost and speed as indicative, its success rate as invalid, and
+  re-run it once the quota allows.
 - **Time per task is noisy.** The `full` variant ran at 4.1 s per task in an earlier identical run and 6.6 s here, with the same
   success and similar cost. Cost and steps were stable between the runs; wall time depends on API latency and on what else the machine
   was doing.
