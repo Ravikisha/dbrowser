@@ -43,10 +43,10 @@ from .browser.ext_driver import ExtensionDriver
 from .cache import ReplayCache
 from .clients import Client, ClientRegistry
 from .config import Config
-from .decision import DecisionBackend, GeminiDecisionClient
+from .decision import DecisionBackend, create_backend
 from .ext_hub import HubRegistry
 from .extract import extract_rows, to_csv
-from .generative import GeminiLLM, LLMBackend
+from .generative import LLMBackend, make_llm
 from .ledger import CallRecord, Ledger, screenshot_agent_estimate
 from .observe import Observation, diff
 from .orchestrator import Orchestrator
@@ -342,8 +342,8 @@ def create_app(cfg: Config | None = None, decision: DecisionBackend | None = Non
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        dec = decision or GeminiDecisionClient(cfg)
-        gen = llm if llm is not None else GeminiLLM(cfg)
+        dec = decision or create_backend(cfg)
+        gen = llm if llm is not None else make_llm(cfg)
         state["llm"] = gen
         state["dec"] = dec
         state["orch"] = Orchestrator(cfg, pool, dec, gen, ReplayCache(f"{cfg.trace_dir}/replay_cache.json"), None,

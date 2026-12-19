@@ -136,6 +136,11 @@ def cu_to_action(name: str, args: dict) -> Action:
     return Action("fail", answer=f"unsupported computer-use action {name}", source="llm")
 
 
+def make_llm(cfg: Config):
+    """GeminiLLM when a key is configured, else None (the agent then runs decision-only: offline backends)."""
+    return GeminiLLM(cfg) if cfg.api_key else None
+
+
 class GeminiLLM:
     def __init__(self, cfg: Config, client: httpx.AsyncClient | None = None):
         if not cfg.api_key:

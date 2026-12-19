@@ -76,6 +76,7 @@ class Prices:
 class Config:
     api_key: str | None = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
     api_base: str = field(default_factory=lambda: os.environ.get("DB_API_BASE", "https://generativelanguage.googleapis.com/v1beta"))
+    decision_backend: str = field(default_factory=lambda: os.environ.get("DB_DECISION_BACKEND", "gemini"))
     decision_model: str = field(default_factory=lambda: os.environ.get("DB_DECISION_MODEL", "gemini-decision-1"))
     llm_model: str = field(default_factory=lambda: os.environ.get("DB_LLM_MODEL", "gemini-3.5-flash-lite"))
 
