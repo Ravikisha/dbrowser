@@ -13,7 +13,15 @@ from playwright.async_api import TimeoutError as PWTimeout
 from ..config import Config
 from ..observe import Observation
 
-_EXTRACTOR = (Path(__file__).parent / "extractor.js").read_text(encoding="utf-8")
+_IDENTITY = (Path(__file__).parent / "identity.js").read_text(encoding="utf-8")
+# identity.js is inlined (not a page global) so page script cannot replace the functions that check it.
+_EXTRACTOR = (
+    "(() => {\n"
+    + _IDENTITY
+    + "\nreturn (\n"
+    + (Path(__file__).parent / "extractor.js").read_text(encoding="utf-8")
+    + "\n);\n})()"
+)
 
 PENDING_JS = (Path(__file__).parent / "pending.js").read_text(encoding="utf-8")
 CURSOR_JS = (Path(__file__).parent / "cursor.js").read_text(encoding="utf-8")
@@ -44,6 +52,43 @@ _SETTLE_JS = """
 
 class ActionError(Exception):
     pass
+
+
+class StaleElementError(ActionError):
+    """The element carrying the id is not the one that was observed and checked: nothing was done, re-observe."""
+
+    PREFIX = "page changed:"
+
+
+# Checks the element an id points to against the identity it had when it was observed (see identity.js).
+_VERIFY_JS = (
+    _IDENTITY
+    + """
+return DBI.mismatch(el, exp);
+"""
+)
+# Runs on the element handle: verify, then guard the real mouse events of the click that follows. The guard sits in the
+# capture phase on the window and swallows pointerdown/mousedown/mouseup/click if the element stopped matching in the
+# meantime. Returns a function that removes it and says whether it had to block anything.
+_GUARD_JS = (
+    "(el, exp) => {\n"
+    + _IDENTITY
+    + """
+const why = DBI.mismatch(el, exp);
+if (why) return { why };
+const w = el.ownerDocument.defaultView;
+let blocked = null;
+const guard = (ev) => {
+  const path = ev.composedPath ? ev.composedPath() : [];
+  if (!path.includes(el)) return;
+  const m = DBI.mismatch(el, exp);
+  if (m) { blocked = m; ev.stopImmediatePropagation(); ev.preventDefault(); }
+};
+const types = ["pointerdown", "mousedown", "mouseup", "click"];
+for (const t of types) w.addEventListener(t, guard, true);
+return { done: () => { for (const t of types) w.removeEventListener(t, guard, true); return blocked; } };
+}"""
+)
 
 
 async def bounded(aw, seconds: float, what: str):
@@ -145,46 +190,78 @@ class PageDriver:
             pass  # cosmetic only
 
     # ---- actions -------------------------------------------------------------------------
-    async def _loc(self, ref: int):
-        """Find the element in the page or any (same-origin) frame."""
+    async def _handle(self, ref: int):
+        """The element carrying the id, in the page or any (same-origin) frame, as a handle that pins that node."""
         sel = f'[data-dbid="{int(ref)}"]'
         for frame in [self.page.main_frame] + [f for f in self.page.frames if f != self.page.main_frame]:
             try:
-                loc = frame.locator(sel)
-                if await loc.count():
-                    return loc.first
+                h = await frame.query_selector(sel)
+                if h:
+                    return h
             except Exception:
                 continue
         raise ActionError(f"element {ref} not found (stale id?)")
 
-    async def click(self, ref: int) -> None:
-        loc = await self._loc(ref)
-        async with self._write_lock:
-            await loc.scroll_into_view_if_needed(timeout=3000)
-            await loc.click(timeout=5000)
+    async def _verified(self, ref: int, expect: dict | None):
+        """Handle of the element, after checking it still is what was observed. The handle pins the node itself, so
+        page script moving the data-dbid attribute afterwards cannot redirect the action to another element."""
+        h = await self._handle(ref)
+        if expect:
+            why = await bounded(h.evaluate(f"(el, exp) => {{ {_VERIFY_JS} }}", expect), 10, "checking the element")
+            if why:
+                raise StaleElementError(
+                    f"{StaleElementError.PREFIX} element {ref} no longer matches what was checked ({why}); re-observe"
+                )
+        return h
 
-    async def type(self, ref: int, text: str, submit: bool = False) -> None:
-        loc = await self._loc(ref)
+    async def click(self, ref: int, expect: dict | None = None) -> None:
         async with self._write_lock:
-            await loc.fill(text, timeout=5000)
+            h = await self._handle(ref)
+            guard = None
+            if expect:  # verifies and arms the guard in one evaluate
+                g = await h.evaluate_handle(_GUARD_JS, expect)
+                if why := await g.evaluate("g => g.why || null"):  # changed between the check above and now
+                    raise StaleElementError(
+                        f"{StaleElementError.PREFIX} element {ref} no longer matches what was checked ({why}); re-observe"
+                    )
+                guard = await g.evaluate_handle("g => g.done")
+            try:
+                await h.scroll_into_view_if_needed(timeout=3000)
+                await h.click(timeout=5000)
+            finally:
+                blocked = None
+                if guard is not None:
+                    try:
+                        blocked = await guard.evaluate("done => done()")
+                    except Exception:
+                        pass  # navigation destroyed the context: the click went through
+            if blocked:
+                raise StaleElementError(
+                    f"{StaleElementError.PREFIX} element {ref} changed during the click, click blocked ({blocked}); re-observe"
+                )
+
+    async def type(self, ref: int, text: str, submit: bool = False, expect: dict | None = None) -> None:
+        async with self._write_lock:
+            h = await self._verified(ref, expect)
+            await h.fill(text, timeout=5000)
             if submit:
-                await loc.press("Enter")
+                await h.press("Enter")
 
-    async def select(self, ref: int, option: str) -> None:
+    async def select(self, ref: int, option: str, expect: dict | None = None) -> None:
         async with self._write_lock:
-            await self._select(ref, option)
+            h = await self._verified(ref, expect)
+            await self._select(h, option)
 
-    async def _select(self, ref: int, option: str) -> None:
-        loc = await self._loc(ref)
+    async def _select(self, h, option: str) -> None:
         try:
-            await loc.select_option(label=option, timeout=5000)
+            await h.select_option(label=option, timeout=5000)
         except Exception:
-            labels = await loc.evaluate("el => Array.from(el.options).map(o => o.text.trim())")
+            labels = await h.evaluate("el => Array.from(el.options).map(o => o.text.trim())")
             match = next((lb for lb in labels if option.strip().lower() in lb.lower()), None)
             if match is None:
-                await loc.select_option(value=option, timeout=5000)
+                await h.select_option(value=option, timeout=5000)
             else:
-                await loc.select_option(label=match, timeout=5000)
+                await h.select_option(label=match, timeout=5000)
 
     async def click_xy(self, x: int, y: int) -> None:
         vw, vh = self.page.viewport_size["width"], self.page.viewport_size["height"]

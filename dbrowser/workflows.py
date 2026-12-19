@@ -303,7 +303,7 @@ class Replayer:
             if self.cfg.show_actions:
                 await self.d.highlight(ref, action.human(st.name or ""), self.cfg.show_delay_ms, kind=st.kind)
             try:
-                await execute_action(self.d, action)
+                await execute_action(self.d, action, obs.by_id.get(ref) if ref is not None else None, require_observed=True)
             except Exception as e:
                 log.error = f"{type(e).__name__}: {str(e)[:200]}"
                 log.ms = (time.perf_counter() - ts) * 1000
