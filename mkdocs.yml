@@ -18,8 +18,10 @@ nav:
   - Guides:
       - Pluggable decision models: pluggable-decision.md
       - Doctor: doctor.md
+      - Finish verification: finish-verification.md
       - Docker: docker.md
       - Releasing: releasing.md
+  - Benchmarks: benchmarks.md
   - Security:
       - Threat model: threat-model.md
   - Reference:

@@ -75,12 +75,19 @@ def field_policy(inputs, questions):
 def route_policy(inputs, questions):
     text = inputs[0]["text"].lower()
     par = any(w in text for w in (" and ", ",")) and "compare" in text
-    return {"route": Answer("choice", 0.9, choice="parallel" if par else "single",
-                            probabilities={"parallel": 0.9 if par else 0.1, "single": 0.1 if par else 0.9})}
+    return {
+        "route": Answer(
+            "choice",
+            0.9,
+            choice="parallel" if par else "single",
+            probabilities={"parallel": 0.9 if par else 0.1, "single": 0.1 if par else 0.9},
+        )
+    }
 
 
 def with_overrides(**over):
     """heuristic_policy, but force some answers, e.g. risk_kind=Answer(...)."""
+
     def policy(inputs, questions):
         if set(questions) == {"verified"}:
             return {"verified": Answer("noul", 0.95, yes=0.05)}
@@ -94,4 +101,5 @@ def with_overrides(**over):
         for k, v in over.items():
             a[k] = v(inputs, questions) if callable(v) else v
         return a
+
     return policy

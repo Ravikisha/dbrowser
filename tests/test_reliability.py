@@ -2,7 +2,6 @@
 
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -24,8 +23,12 @@ def no_llm(p, s):
 
 
 def test_runs_survive_a_restart(cfg, site_url):
-    body = {"goal": "Search for laptop and add Laptop Pro 14 to cart", "start_url": f"{site_url}/index.html",
-            "max_steps": 4, "browser": "playwright"}
+    body = {
+        "goal": "Search for laptop and add Laptop Pro 14 to cart",
+        "start_url": f"{site_url}/index.html",
+        "max_steps": 4,
+        "browser": "playwright",
+    }
     with TestClient(create_app(cfg, FakeDecisionClient(with_overrides()), fake_llm())) as c:
         jid = c.post("/tasks", json=body).json()["id"]
         first = wait_job(c, jid)
@@ -43,15 +46,19 @@ async def test_captcha_pauses_then_continues(driver, cfg, site_url):
         await driver.page.goto(f"{site_url}/product.html?name=Laptop%20Pro%2014")  # the user solved it
         return "continue"
 
-    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/captcha.html", auto_slots=False, max_steps=4,
-             success_text_contains="Added to cart: Laptop Pro 14")
+    t = Task(
+        goal="Add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/captcha.html",
+        auto_slots=False,
+        max_steps=4,
+        success_text_contains="Added to cart: Laptop Pro 14",
+    )
     res = await Agent(driver, FakeDecisionClient(with_overrides()), FakeLLM(no_llm), cfg, approver=approver).run(t)
     assert asked == [("captcha", ["continue", "reject"])] and res.status == "success"
 
 
 async def test_captcha_in_auto_mode_stops(driver, cfg, site_url):
-    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/captcha.html", auto_slots=False, max_steps=4,
-             mode="auto")
+    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/captcha.html", auto_slots=False, max_steps=4, mode="auto")
     res = await Agent(driver, FakeDecisionClient(with_overrides()), FakeLLM(no_llm), cfg).run(t)
     assert res.status == "needs_user" and res.answer.startswith("Solve the captcha")
 
@@ -61,8 +68,12 @@ def test_computer_use_action_mapping():
     a = cu_to_action("type_text_at", {"x": 10, "y": 20, "text": "hi", "press_enter": True})
     assert (a.kind, a.text, a.submit) == ("type_xy", "hi", True)
     assert cu_to_action("scroll_document", {"direction": "up"}).direction == "up"
-    assert cu_to_action("click", {"x": 1, "y": 1, "safety_decision": {"decision": "require_confirmation",
-                                                                      "explanation": "buys"}}).kind == "ask_user"
+    assert (
+        cu_to_action(
+            "click", {"x": 1, "y": 1, "safety_decision": {"decision": "require_confirmation", "explanation": "buys"}}
+        ).kind
+        == "ask_user"
+    )
 
 
 async def test_vision_step_uses_computer_use_coordinates(driver, cfg, site_url):
@@ -90,16 +101,19 @@ async def test_vision_step_uses_computer_use_coordinates(driver, cfg, site_url):
 
 async def test_task_spending_limit(driver, cfg, site_url):
     cfg.max_task_cost_usd = 0.0000001
-    t = Task(goal="Search for laptop", start_url=f"{site_url}/index.html", slots={"query": "laptop"},
-             auto_slots=False, max_steps=5)
+    t = Task(
+        goal="Search for laptop", start_url=f"{site_url}/index.html", slots={"query": "laptop"}, auto_slots=False, max_steps=5
+    )
     res = await Agent(driver, FakeDecisionClient(with_overrides()), FakeLLM(no_llm), cfg).run(t)
     assert res.status == "budget" and len(res.steps) == 1
 
 
 def test_daily_budget_blocks_new_runs(cfg, site_url):
     with TestClient(create_app(cfg, FakeDecisionClient(with_overrides()), fake_llm())) as c:
-        jid = c.post("/tasks", json={"goal": "Search for laptop", "start_url": f"{site_url}/index.html",
-                                     "max_steps": 2, "browser": "playwright"}).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={"goal": "Search for laptop", "start_url": f"{site_url}/index.html", "max_steps": 2, "browser": "playwright"},
+        ).json()["id"]
         wait_job(c, jid)
         c.put("/rules", json={"daily_budget_usd": 0.0})
         r = c.post("/tasks", json={"goal": "again", "browser": "playwright"})
@@ -108,9 +122,15 @@ def test_daily_budget_blocks_new_runs(cfg, site_url):
 
 def test_retry_from_here_labels_and_estimate(cfg, site_url):
     with TestClient(create_app(cfg, FakeDecisionClient(with_overrides()), fake_llm())) as c:
-        jid = c.post("/tasks", json={"goal": "Search for laptop and add Laptop Pro 14 to cart",
-                                     "start_url": f"{site_url}/index.html", "max_steps": 2,
-                                     "browser": "playwright"}).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={
+                "goal": "Search for laptop and add Laptop Pro 14 to cart",
+                "start_url": f"{site_url}/index.html",
+                "max_steps": 2,
+                "browser": "playwright",
+            },
+        ).json()["id"]
         j = wait_job(c, jid)
         assert j["status"] == "max_steps"
         assert j["estimate"]["screenshot_agent_usd"] > j["usage"]["cost_usd"]
@@ -120,15 +140,22 @@ def test_retry_from_here_labels_and_estimate(cfg, site_url):
         assert j2["result"]["steps"][0]["url"].startswith(f"{site_url}/results.html")
         assert c.post("/stats/label", json={"task_id": jid, "step": 0, "ok": False}).json()["ok"]
         csv_text = c.get("/stats/calibration.csv").text
-        row = next(l for l in csv_text.splitlines() if l.startswith(f"{jid},"))
+        row = next(ln for ln in csv_text.splitlines() if ln.startswith(f"{jid},"))
         assert row.endswith(",False,True")  # human label overrides the proxy
 
 
 async def test_bench_harness_runs_variants(tmp_path, cfg):
     from dbrowser.bench import run_bench, summarize
 
-    rows = await run_bench(str(ROOT / "bench" / "local_tasks.jsonl"), ["full", "llm_only"], 1, str(tmp_path / "r.csv"),
-                           decision=FakeDecisionClient(with_overrides()), llm=fake_llm(), cfg=cfg)
+    rows = await run_bench(
+        str(ROOT / "bench" / "local_tasks.jsonl"),
+        ["full", "llm_only"],
+        1,
+        str(tmp_path / "r.csv"),
+        decision=FakeDecisionClient(with_overrides()),
+        llm=fake_llm(),
+        cfg=cfg,
+    )
     assert {r["variant"] for r in rows} == {"full", "llm_only"} and len(rows) == 10
     full = [r for r in rows if r["variant"] == "full"]
     llm_only = [r for r in rows if r["variant"] == "llm_only"]
@@ -138,6 +165,12 @@ async def test_bench_harness_runs_variants(tmp_path, cfg):
 
 
 def test_refuses_network_serving_without_token():
-    r = subprocess.run([sys.executable, "-m", "dbrowser.cli", "serve", "--host", "0.0.0.0"], cwd=ROOT,
-                       capture_output=True, text=True, timeout=60, env={**__import__("os").environ, "DB_API_TOKEN": ""})
+    r = subprocess.run(
+        [sys.executable, "-m", "dbrowser.cli", "serve", "--host", "0.0.0.0"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={**__import__("os").environ, "DB_API_TOKEN": ""},
+    )
     assert r.returncode != 0 and "Refusing to serve" in (r.stderr + r.stdout)

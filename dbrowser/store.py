@@ -15,15 +15,16 @@ class RunStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._db = sqlite3.connect(str(self.path), check_same_thread=False)
-        self._db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, client TEXT, kind TEXT, "
-                         "created REAL, data TEXT)")
+        self._db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, client TEXT, kind TEXT, created REAL, data TEXT)")
         self._db.execute("CREATE INDEX IF NOT EXISTS runs_client ON runs(client, created)")
         self._db.commit()
 
     def put(self, rid: str, client: str, kind: str, data: dict) -> None:
         with self._lock:
-            self._db.execute("INSERT OR REPLACE INTO runs VALUES (?,?,?,?,?)",
-                             (rid, client, kind, data.get("created") or time.time(), json.dumps(data, default=str)))
+            self._db.execute(
+                "INSERT OR REPLACE INTO runs VALUES (?,?,?,?,?)",
+                (rid, client, kind, data.get("created") or time.time(), json.dumps(data, default=str)),
+            )
             self._db.commit()
 
     def get(self, rid: str) -> dict | None:

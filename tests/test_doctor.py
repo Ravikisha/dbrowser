@@ -1,4 +1,4 @@
-﻿"""dbrowser doctor: pass and fail paths with monkeypatching, plus the online check against a local fake server."""
+"""dbrowser doctor: pass and fail paths with monkeypatching, plus the online check against a local fake server."""
 
 import http.server
 import json
@@ -75,7 +75,9 @@ def test_extension_check(monkeypatch, tmp_path):
     assert doctor.check_extension().status == FAIL  # no manifest
     (tmp_path / "manifest.json").write_text("{not json")
     assert doctor.check_extension().status == FAIL
-    (tmp_path / "manifest.json").write_text(json.dumps({"manifest_version": 3, "version": "1", "background": {"service_worker": "bg.js"}}))
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"manifest_version": 3, "version": "1", "background": {"service_worker": "bg.js"}})
+    )
     r = doctor.check_extension()
     assert r.status == FAIL and "bg.js" in r.detail
     (tmp_path / "bg.js").write_text("//")
@@ -150,9 +152,17 @@ class _Decisions(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers.get("content-length", 0)))
-        body = json.dumps({"answers": {"target": {"type": "choice", "confidence": 0.9, "choice": "e2"},
-                                       "done": {"type": "noul", "noul": 0.1, "confidence": 0.9}},
-                           "usage": {"total_input_tokens": 42}} if self.status == 200 else {"error": "denied"}).encode()
+        body = json.dumps(
+            {
+                "answers": {
+                    "target": {"type": "choice", "confidence": 0.9, "choice": "e2"},
+                    "done": {"type": "noul", "noul": 0.1, "confidence": 0.9},
+                },
+                "usage": {"total_input_tokens": 42},
+            }
+            if self.status == 200
+            else {"error": "denied"}
+        ).encode()
         self.send_response(self.status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(body)))

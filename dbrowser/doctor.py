@@ -1,4 +1,4 @@
-﻿"""`dbrowser doctor`: diagnose the most common setup problems. Offline by default."""
+"""`dbrowser doctor`: diagnose the most common setup problems. Offline by default."""
 
 from __future__ import annotations
 
@@ -14,8 +14,15 @@ from pathlib import Path
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
-REQUIRED_MODULES = {"playwright": "playwright", "fastapi": "fastapi", "uvicorn": "uvicorn", "httpx": "httpx",
-                    "pydantic": "pydantic", "PIL": "Pillow", "mcp": "mcp"}
+REQUIRED_MODULES = {
+    "playwright": "playwright",
+    "fastapi": "fastapi",
+    "uvicorn": "uvicorn",
+    "httpx": "httpx",
+    "pydantic": "pydantic",
+    "PIL": "Pillow",
+    "mcp": "mcp",
+}
 
 
 @dataclass
@@ -45,8 +52,12 @@ def check_api_key() -> Result:
     key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
     if key:
         return Result("api key", PASS, f"set ({len(key)} chars)")
-    return Result("api key", FAIL, "GEMINI_API_KEY is not set",
-                  "Get a key at https://aistudio.google.com/apikey and put GEMINI_API_KEY=... in .env")
+    return Result(
+        "api key",
+        FAIL,
+        "GEMINI_API_KEY is not set",
+        "Get a key at https://aistudio.google.com/apikey and put GEMINI_API_KEY=... in .env",
+    )
 
 
 def _launch_chromium() -> str:
@@ -77,8 +88,12 @@ def check_chromium(launch: bool = True) -> Result:
     try:
         return Result("chromium", PASS, f"installed, headless launch ok (v{_launch_chromium()})")
     except Exception as e:
-        return Result("chromium", FAIL, f"installed but cannot launch: {type(e).__name__}",
-                      "Run: python -m playwright install --with-deps chromium")
+        return Result(
+            "chromium",
+            FAIL,
+            f"installed but cannot launch: {type(e).__name__}",
+            "Run: python -m playwright install --with-deps chromium",
+        )
 
 
 def check_extension() -> Result:
@@ -108,7 +123,7 @@ def check_extension() -> Result:
 
 def _http_get(url: str, timeout: float = 2.0) -> dict | None:
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 (local http only)
+        with urllib.request.urlopen(url, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except Exception:
         return None
@@ -124,8 +139,7 @@ def check_port(port: int = 8000, host: str = "127.0.0.1") -> Result:
     h = _http_get(f"http://{probe_host}:{port}/health")
     if h and h.get("ok"):
         return Result("port", PASS, f"dbrowser backend is running on port {port}")
-    return Result("port", WARN, f"port {port} is in use by another program",
-                  "Stop it, or start dbrowser with --port <other>.")
+    return Result("port", WARN, f"port {port} is in use by another program", "Stop it, or start dbrowser with --port <other>.")
 
 
 def check_env_file() -> Result:
@@ -142,8 +156,12 @@ def check_token(host: str = "127.0.0.1") -> Result:
         return Result("api token", PASS, state)
     if token:
         return Result("api token", PASS, f"set ({len(token)} chars), host {host}")
-    return Result("api token", FAIL, f"DB_API_TOKEN is not set but host is {host}",
-                  "Set DB_API_TOKEN in .env, or serve on 127.0.0.1. `serve` refuses to start without it.")
+    return Result(
+        "api token",
+        FAIL,
+        f"DB_API_TOKEN is not set but host is {host}",
+        "Set DB_API_TOKEN in .env, or serve on 127.0.0.1. `serve` refuses to start without it.",
+    )
 
 
 async def probe_decision(cfg):
@@ -153,10 +171,13 @@ async def probe_decision(cfg):
     c = GeminiDecisionClient(cfg)
     try:
         return await c.decide(
-            [text_block("TASK: search for laptops\nElements:\n[1] link \"Home\"\n[2] searchbox \"Search\"\n[3] button \"Go\"")],
+            [text_block('TASK: search for laptops\nElements:\n[1] link "Home"\n[2] searchbox "Search"\n[3] button "Go"')],
             {
-                "target": Question("choice", "Which element should be used next?",
-                                   {"e1": "link Home", "e2": "searchbox Search", "e3": "button Go"}),
+                "target": Question(
+                    "choice",
+                    "Which element should be used next?",
+                    {"e1": "link Home", "e2": "searchbox Search", "e3": "button Go"},
+                ),
                 "done": Question("noul", "Is the task complete?"),
             },
         )
@@ -173,8 +194,12 @@ def check_decisions_api() -> Result:
     try:
         resp = asyncio.run(probe_decision(cfg))
     except Exception as e:
-        return Result("decisions api", FAIL, f"call failed: {str(e)[:160]}",
-                      "Check the key, DB_API_BASE and that your account has access to the Decisions API.")
+        return Result(
+            "decisions api",
+            FAIL,
+            f"call failed: {str(e)[:160]}",
+            "Check the key, DB_API_BASE and that your account has access to the Decisions API.",
+        )
     if "target" not in resp.answers:
         return Result("decisions api", FAIL, "response had no answers", "Check DB_DECISION_MODEL.")
     return Result("decisions api", PASS, f"ok, {resp.latency_ms:.0f} ms, {resp.input_tokens} input tokens")
@@ -182,8 +207,16 @@ def check_decisions_api() -> Result:
 
 def run_checks(online: bool = False, launch: bool = True, host: str = "127.0.0.1", port: int = 8000) -> list[Result]:
     """Run every check in order and return the results."""
-    out = [check_python(), check_packages(), check_api_key(), check_chromium(launch), check_extension(),
-           check_port(port, host), check_env_file(), check_token(host)]
+    out = [
+        check_python(),
+        check_packages(),
+        check_api_key(),
+        check_chromium(launch),
+        check_extension(),
+        check_port(port, host),
+        check_env_file(),
+        check_token(host),
+    ]
     if online:
         out.append(check_decisions_api())
     return out

@@ -23,9 +23,19 @@ def job_record(job_id: str, client: str, goal: str, browser: str, kind: str, res
     src = defaultdict(int)
     for s in steps:
         src[(s.get("action") or {}).get("source") or "?"] += 1
-    return {"id": job_id, "client": client, "goal": goal[:200], "browser": browser, "kind": kind, "at": time.time(),
-            "status": result.get("status"), "steps": len(steps), "by_source": dict(src),
-            "usage": result.get("usage") or {}, "wall_ms": result.get("wall_ms", 0)}
+    return {
+        "id": job_id,
+        "client": client,
+        "goal": goal[:200],
+        "browser": browser,
+        "kind": kind,
+        "at": time.time(),
+        "status": result.get("status"),
+        "steps": len(steps),
+        "by_source": dict(src),
+        "usage": result.get("usage") or {},
+        "wall_ms": result.get("wall_ms", 0),
+    }
 
 
 def append_job(trace_dir: str, rec: dict, redact: bool | None = None) -> None:
@@ -58,10 +68,22 @@ def load_jobs(trace_dir: str, client: str | None = None) -> list[dict]:
 def summarize_jobs(jobs: list[dict]) -> dict:
     per: dict[str, dict] = {}
     for j in jobs:
-        c = per.setdefault(j.get("client", "local"), {
-            "client": j.get("client", "local"), "tasks": 0, "succeeded": 0, "steps": 0, "decision_calls": 0,
-            "llm_calls": 0, "input_tokens": 0, "output_tokens": 0, "image_tokens": 0, "cost_usd": 0.0,
-            "steps_by_source": defaultdict(int)})
+        c = per.setdefault(
+            j.get("client", "local"),
+            {
+                "client": j.get("client", "local"),
+                "tasks": 0,
+                "succeeded": 0,
+                "steps": 0,
+                "decision_calls": 0,
+                "llm_calls": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "image_tokens": 0,
+                "cost_usd": 0.0,
+                "steps_by_source": defaultdict(int),
+            },
+        )
         u = j.get("usage") or {}
         c["tasks"] += 1
         c["succeeded"] += j.get("status") in ("success", "finished")
@@ -80,8 +102,10 @@ def summarize_jobs(jobs: list[dict]) -> dict:
         c["cheap_step_share"] = round(cheap / c["steps"], 3) if c["steps"] else 0
         c["cost_usd"] = round(c["cost_usd"], 6)
         rows.append(c)
-    total = {k: sum(r[k] for r in rows) for k in ("tasks", "succeeded", "steps", "decision_calls", "llm_calls",
-                                                   "input_tokens", "output_tokens", "image_tokens")}
+    total = {
+        k: sum(r[k] for r in rows)
+        for k in ("tasks", "succeeded", "steps", "decision_calls", "llm_calls", "input_tokens", "output_tokens", "image_tokens")
+    }
     total["cost_usd"] = round(sum(r["cost_usd"] for r in rows), 6)
     return {"clients": sorted(rows, key=lambda r: -r["tasks"]), "total": total}
 
@@ -130,9 +154,20 @@ def calibration_rows(trace_dir: str, client: str | None = None) -> list[dict]:
             human = labels.get((s.get("task_id"), s.get("step")))
             if human is not None:
                 ok = human
-            rows.append({"human_label": human is not None, "task_id": s.get("task_id"), "client": s.get("client", "local"), "step": s.get("step"),
-                         "target_conf": t["conf"], "target_choice": t.get("choice"), "acted": acted,
-                         "escalated": s.get("escalated"), "error": bool(s.get("error")), "label_ok": ok})
+            rows.append(
+                {
+                    "human_label": human is not None,
+                    "task_id": s.get("task_id"),
+                    "client": s.get("client", "local"),
+                    "step": s.get("step"),
+                    "target_conf": t["conf"],
+                    "target_choice": t.get("choice"),
+                    "acted": acted,
+                    "escalated": s.get("escalated"),
+                    "error": bool(s.get("error")),
+                    "label_ok": ok,
+                }
+            )
     return rows
 
 
@@ -143,9 +178,14 @@ def reliability(rows: list[dict], bins: int = 10) -> list[dict]:
         lo, hi = b / bins, (b + 1) / bins
         sel = [r for r in acted if lo <= r["target_conf"] < hi or (b == bins - 1 and r["target_conf"] == 1.0)]
         if sel:
-            out.append({"bin": f"{lo:.1f}-{hi:.1f}", "n": len(sel),
-                        "mean_conf": round(sum(r["target_conf"] for r in sel) / len(sel), 4),
-                        "accuracy": round(sum(r["label_ok"] for r in sel) / len(sel), 4)})
+            out.append(
+                {
+                    "bin": f"{lo:.1f}-{hi:.1f}",
+                    "n": len(sel),
+                    "mean_conf": round(sum(r["target_conf"] for r in sel) / len(sel), 4),
+                    "accuracy": round(sum(r["label_ok"] for r in sel) / len(sel), 4),
+                }
+            )
     return out
 
 
@@ -158,8 +198,7 @@ def ece(rel: list[dict]) -> float | None:
 
 def calibration_csv(rows: list[dict]) -> str:
     buf = io.StringIO()
-    cols = ["task_id", "client", "step", "target_conf", "target_choice", "acted", "escalated", "error", "label_ok",
-            "human_label"]
+    cols = ["task_id", "client", "step", "target_conf", "target_choice", "acted", "escalated", "error", "label_ok", "human_label"]
     w = csv.DictWriter(buf, fieldnames=cols)
     w.writeheader()
     w.writerows(rows)

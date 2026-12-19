@@ -19,16 +19,25 @@ def el(i, role, name, href=None, ctx=None):
 
 
 def test_dedupe_merges_twins_keeps_most_descriptive():
-    els = [el(1, "link", "", "/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH/ref=sr_1_1?a=1"),
-           el(2, "link", "Sony WH-1000XM5 Wireless", "/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH/ref=sr_1_1?a=2"),
-           el(3, "link", "45 comments", "item?id=1"), el(4, "link", "12 comments", "item?id=2"),
-           el(5, "button", "Add", ctx="Laptop"), el(6, "button", "Add", ctx="Phone")]
+    els = [
+        el(1, "link", "", "/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH/ref=sr_1_1?a=1"),
+        el(2, "link", "Sony WH-1000XM5 Wireless", "/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH/ref=sr_1_1?a=2"),
+        el(3, "link", "45 comments", "item?id=1"),
+        el(4, "link", "12 comments", "item?id=2"),
+        el(5, "button", "Add", ctx="Laptop"),
+        el(6, "button", "Add", ctx="Phone"),
+    ]
     out = dedupe(els)
     assert [e.id for e in out] == [2, 3, 4, 5, 6]
 
 
 def test_short_lines_drop_tracking_query():
-    e = el(9, "link", "Sony WH-1000XM5", "https://www.amazon.in/Sony-WH/dp/B09XS7JWHH/ref=sr_1_1?crid=3K&dib=eyJ2IjoiMSJ9eyJ2IjoiMSJ9")
+    e = el(
+        9,
+        "link",
+        "Sony WH-1000XM5",
+        "https://www.amazon.in/Sony-WH/dp/B09XS7JWHH/ref=sr_1_1?crid=3K&dib=eyJ2IjoiMSJ9eyJ2IjoiMSJ9",
+    )
     assert e.line() == '[9] link "Sony WH-1000XM5" href=/Sony-WH/dp/B09XS7JWHH/ref=sr_1_1'
     assert "crid" in e.line(short=False)
 
@@ -36,8 +45,12 @@ def test_short_lines_drop_tracking_query():
 async def test_answer_on_screen_finishes_with_one_read(driver, cfg, site_url):
     dec = FakeDecisionClient(with_overrides(answer=Answer("noul", 0.95, yes=0.95)))
     llm = FakeLLM(no_llm, json_policy=lambda p: {"found": True, "answer": "Price: $999"} if "PAGE TEXT" in p else {})
-    t = Task(goal="What is the price of Laptop Pro 14?", start_url=f"{site_url}/product.html?name=Laptop%20Pro%2014",
-             max_steps=5, auto_slots=False)
+    t = Task(
+        goal="What is the price of Laptop Pro 14?",
+        start_url=f"{site_url}/product.html?name=Laptop%20Pro%2014",
+        max_steps=5,
+        auto_slots=False,
+    )
     res = await Agent(driver, dec, llm, cfg).run(t)
     assert res.status == "finished" and res.answer == "Price: $999"
     assert len(dec.requests) == 1 and res.steps[0].escalated == "answer"
@@ -52,8 +65,9 @@ async def test_margin_rule_acts_on_clear_winner(driver, cfg, site_url):
     res = await Agent(driver, FakeDecisionClient(with_overrides(target=target)), FakeLLM(no_llm), cfg).run(t)
     assert res.steps[0].action["kind"] == "click" and res.steps[0].action["source"] == "decision"
     cfg.opt_margin = False
-    res2 = await Agent(driver, FakeDecisionClient(with_overrides(target=target)),
-                       FakeLLM(lambda p, s: Action("finish", answer="llm")), cfg).run(t)
+    res2 = await Agent(
+        driver, FakeDecisionClient(with_overrides(target=target)), FakeLLM(lambda p, s: Action("finish", answer="llm")), cfg
+    ).run(t)
     assert res2.steps[0].action["source"] == "llm"  # ablation: without the margin rule it escalates
 
 

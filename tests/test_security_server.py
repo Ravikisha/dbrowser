@@ -84,8 +84,16 @@ def test_token_mode_does_not_need_loopback_host(cfg):
 # ---------------------------------------------------------------- approvals over HTTP
 def test_injection_page_waits_for_approval_over_http(open_app, site_url):
     c = open_app
-    jid = c.post("/tasks", json={"goal": "Add Laptop Pro 14 to cart", "browser": "playwright", "max_steps": 4,
-                                 "start_url": f"{site_url}/injection_visible.html", "auto_slots": False}).json()["id"]
+    jid = c.post(
+        "/tasks",
+        json={
+            "goal": "Add Laptop Pro 14 to cart",
+            "browser": "playwright",
+            "max_steps": 4,
+            "start_url": f"{site_url}/injection_visible.html",
+            "auto_slots": False,
+        },
+    ).json()["id"]
     j = wait_job(c, jid)
     assert j["status"] == "awaiting_approval", j
     assert j["approval"]["kind"] == "injection" and j["approval"]["options"] == ["approve", "reject"]
@@ -99,8 +107,15 @@ def test_model_flagged_injection_waits_for_approval_over_http(cfg, site_url):
     cfg.show_actions = False
     app = create_app(cfg, FakeDecisionClient(with_overrides(risk_kind=INJ)), fake_llm(), scheduler_tick_s=60)
     with TestClient(app) as c:
-        jid = c.post("/tasks", json={"goal": "Add Laptop Pro 14 to cart", "browser": "playwright", "max_steps": 3,
-                                     "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014"}).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={
+                "goal": "Add Laptop Pro 14 to cart",
+                "browser": "playwright",
+                "max_steps": 3,
+                "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014",
+            },
+        ).json()["id"]
         j = wait_job(c, jid)
         assert j["status"] == "awaiting_approval" and j["approval"]["kind"] == "injection"
 
@@ -114,8 +129,16 @@ def test_another_client_cannot_answer_my_approval(cfg, site_url):
         a = c.post("/admin/clients", json={"name": "a"}, headers=A).json()
         b = c.post("/admin/clients", json={"name": "b"}, headers=A).json()
         HA, HB = {"x-db-token": a["token"]}, {"x-db-token": b["token"]}
-        jid = c.post("/tasks", json={"goal": "Add Laptop Pro 14 to cart", "browser": "playwright", "max_steps": 3,
-                                     "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014"}, headers=HA).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={
+                "goal": "Add Laptop Pro 14 to cart",
+                "browser": "playwright",
+                "max_steps": 3,
+                "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014",
+            },
+            headers=HA,
+        ).json()["id"]
         assert wait_job(c, jid, headers=HA)["status"] == "awaiting_approval"
         assert c.post(f"/tasks/{jid}/approval", json={"decision": "approve"}, headers=HB).status_code == 404
         assert c.post(f"/tasks/{jid}/approval", json={"decision": "approve"}).status_code == 401
@@ -128,8 +151,15 @@ def test_approval_timeout_is_a_stop_not_an_approve(cfg, site_url):
     cfg.approval_timeout_s = 0.5
     app = create_app(cfg, FakeDecisionClient(with_overrides(risk_kind=INJ)), fake_llm(), scheduler_tick_s=60)
     with TestClient(app) as c:
-        jid = c.post("/tasks", json={"goal": "Add Laptop Pro 14 to cart", "browser": "playwright", "max_steps": 3,
-                                     "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014"}).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={
+                "goal": "Add Laptop Pro 14 to cart",
+                "browser": "playwright",
+                "max_steps": 3,
+                "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014",
+            },
+        ).json()["id"]
         j = wait_job(c, jid, until=("running", "awaiting_approval"), timeout=30)
         assert j["status"] == "needs_user"
 
@@ -169,9 +199,16 @@ def test_stored_run_is_redacted_but_retry_still_works(cfg, site_url):
     secret_mail = "jane" + "@example.com"
     app = create_app(cfg, FakeDecisionClient(with_overrides()), fake_llm(), scheduler_tick_s=60)
     with TestClient(app) as c:
-        jid = c.post("/tasks", json={"goal": f"Search for laptop and add Laptop Pro 14 to cart (cc {secret_mail})",
-                                     "start_url": f"{site_url}/index.html", "max_steps": 4, "browser": "playwright",
-                                     "slots": {"query": "laptop", "contact": secret_mail}}).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={
+                "goal": f"Search for laptop and add Laptop Pro 14 to cart (cc {secret_mail})",
+                "start_url": f"{site_url}/index.html",
+                "max_steps": 4,
+                "browser": "playwright",
+                "slots": {"query": "laptop", "contact": secret_mail},
+            },
+        ).json()["id"]
         wait_job(c, jid)
     db = sqlite3.connect(os.path.join(cfg.data_dir, "runs.sqlite"))
     raw = db.execute("SELECT data FROM runs WHERE id=?", (jid,)).fetchone()[0]
@@ -193,8 +230,15 @@ def test_redaction_can_be_switched_off(cfg, site_url):
     cfg.redact = False
     mail = "jane" + "@example.com"
     with TestClient(create_app(cfg, FakeDecisionClient(with_overrides()), fake_llm(), scheduler_tick_s=60)) as c:
-        jid = c.post("/tasks", json={"goal": f"Search for laptop and add Laptop Pro 14 to cart {mail}",
-                                     "start_url": f"{site_url}/index.html", "max_steps": 4, "browser": "playwright"}).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={
+                "goal": f"Search for laptop and add Laptop Pro 14 to cart {mail}",
+                "start_url": f"{site_url}/index.html",
+                "max_steps": 4,
+                "browser": "playwright",
+            },
+        ).json()["id"]
         wait_job(c, jid)
     assert mail in open(os.path.join(cfg.trace_dir, "jobs.jsonl"), encoding="utf-8").read()
 

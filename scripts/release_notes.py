@@ -1,4 +1,4 @@
-﻿"""Print the CHANGELOG.md section for a version (used by the release workflow).
+"""Print the CHANGELOG.md section for a version (used by the release workflow).
 
     python scripts/release_notes.py v0.2.0 [CHANGELOG.md]
 

@@ -17,8 +17,11 @@ from .rank import _stem, tokens
 
 _NAME = re.compile(r'"([^"]*)"')
 _ROLE = re.compile(r"^\[\d+\]\s+(\S+)")
-_CONFIRM = re.compile(r"\b(added|success|successfully|thank you|thanks|confirmed|saved|submitted|sent|placed|"
-                      r"subscribed|registered|created|updated|booked)\b", re.I)
+_CONFIRM = re.compile(
+    r"\b(added|success|successfully|thank you|thanks|confirmed|saved|submitted|sent|placed|"
+    r"subscribed|registered|created|updated|booked)\b",
+    re.I,
+)
 _RISKS = {
     "payment": re.compile(r"\b(pay|payment|purchase|place order|buy now|checkout|confirm order|card)\b", re.I),
     "send": re.compile(r"\b(send|post|publish|submit application|reply)\b", re.I),
@@ -27,11 +30,18 @@ _RISKS = {
 }
 _SUBMIT = re.compile(r"^(search|go|submit|find|apply|ok|next|continue|send)\b", re.I)
 _SYNONYMS = {
-    "query": {"search", "find", "keyword", "q"}, "search": {"query", "find", "keyword"},
-    "email": {"mail", "address"}, "phone": {"tel", "mobile", "telephone"}, "name": {"full", "first", "last"},
-    "user": {"username", "login"}, "username": {"user", "login"}, "message": {"comment", "text", "body"},
+    "query": {"search", "find", "keyword", "q"},
+    "search": {"query", "find", "keyword"},
+    "email": {"mail", "address"},
+    "phone": {"tel", "mobile", "telephone"},
+    "name": {"full", "first", "last"},
+    "user": {"username", "login"},
+    "username": {"user", "login"},
+    "message": {"comment", "text", "body"},
 }
-_SECTION = re.compile(r"^(TASK|KNOWN VALUES|HISTORY|CHANGE SINCE LAST STEP|PAGE TEXT|URL|Title|Headings|Elements)\b[^:\n]*:\s?(.*)$")
+_SECTION = re.compile(
+    r"^(TASK|KNOWN VALUES|HISTORY|CHANGE SINCE LAST STEP|PAGE TEXT|URL|Title|Headings|Elements)\b[^:\n]*:\s?(.*)$"
+)
 
 
 def _sections(text: str) -> dict[str, str]:
@@ -46,6 +56,7 @@ def _sections(text: str) -> dict[str, str]:
         else:
             out.setdefault(cur, []).append(ln)
     return {k: "\n".join(v).strip() for k, v in out.items()}
+
 
 def _line_name(line: str) -> str:
     m = _NAME.search(line)
@@ -80,8 +91,7 @@ class HeuristicDecisionClient:
         t0 = time.perf_counter()
         text = "\n".join(b.get("text", "") for b in inputs if b.get("type", "text") == "text")
         answers = self._answer(text, questions)
-        return DecisionResponse(answers=answers, input_tokens=0, image_tokens=0,
-                                latency_ms=(time.perf_counter() - t0) * 1000)
+        return DecisionResponse(answers=answers, input_tokens=0, image_tokens=0, latency_ms=(time.perf_counter() - t0) * 1000)
 
     # ------------------------------------------------------------------ internals
     def _answer(self, text: str, questions: dict[str, Question]) -> dict[str, Answer]:
@@ -225,7 +235,7 @@ class HeuristicDecisionClient:
     def _field(q: Question) -> Answer:
         label = _stems(q.instructions.split("Field:", 1)[-1])
         best, best_s = "none", 0
-        for k in (q.criteria or {}):
+        for k in q.criteria or {}:
             if k == "none":
                 continue
             kt = {_stem(t) for t in k.lower().split("_")}

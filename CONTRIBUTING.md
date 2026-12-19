@@ -7,10 +7,15 @@ Thanks for helping. Bug reports, test cases, docs fixes and new ideas are all we
 ```bash
 git clone https://github.com/Ravikisha/dbrowser.git && cd dbrowser
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install -e ".[dev]" ruff pre-commit
 python -m playwright install chromium
+pre-commit install            # ruff + formatting on every commit
 python -m pytest -q
+dbrowser doctor               # checks your setup if something doesn't work
 ```
+
+Lint with `ruff check .` and format with `ruff format .`. `mypy` is configured (`mypy.ini`) and runs in CI as an advisory job, so new
+code should not add type errors, but old ones will not block your pull request.
 
 The tests are offline: a local test shop plus fake Decision 1 / LLM clients. You do **not** need a Gemini key to run them.
 The extension tests start a real Chromium with the extension loaded. On a headless Linux machine run them under `xvfb-run`.

@@ -5,22 +5,39 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-### Fixed
-- The agent no longer scrolls when a confident, visible element exists or the page has nothing below. This removed a scroll step and an LLM escalation from the demo shop run.
-- Extension: starting several agents of one team at once could create several tab groups. Group calls are now serialised per run.
+## [0.3.0] - 2026-12-19
 
-### Changed
-- README rewritten for the first public release.
-- The extension test no longer writes screenshots to a hard-coded path. Set `DB_TEST_SHOTS_DIR` to keep them.
+First public release.
+
+### Security
+- `/ext` (the extension websocket) refused cross-site connections. Before, any web page could connect to `ws://127.0.0.1:8000/ext` in open mode and receive the agent's commands. In open mode the HTTP API now also needs a loopback `Host` (DNS rebinding) and a matching `Origin`.
+- Approvals now check the element that is actually acted on, on every path. Before, a click chosen by the fallback model, the loop guard, the replay cache or Computer Use ("Buy now") skipped the check that only covered the element Decision 1 preferred.
+- Auto mode stops on login, captcha and injection, and on payment unless `auto_payments` is set. Workflow replay in auto mode no longer approves recorded payments, and saved workflows no longer store typed passwords.
+- A deterministic page-injection scan asks for approval once per page state, and page text sent to the model is labelled untrusted.
+- `/browser/act` and the MCP `browser_act` tool refuse payment, send and delete steps unless `confirm=true`.
+- Traces, `jobs.jsonl` and stored runs are redacted by default (`DB_REDACT`), with `DB_TRACE_RETENTION_DAYS` and `dbrowser traces prune|redact`. See `docs/threat-model.md`.
 
 ### Added
 - Pluggable decision backends: `DB_DECISION_BACKEND`, `register_backend()`, the `dbrowser.decision_backends` entry point group, and an offline `heuristic` backend. See `docs/pluggable-decision.md`.
 - Finish verification (`DB_OPT_VERIFY_DONE`, default on): goals that change something need evidence on the page before the run is reported as finished. See `docs/finish-verification.md`.
-- Multi-agent demo videos (`docs/assets/team.*`, `tabs.*`) and `scripts/record_tabs_demo.py` to regenerate the tabs clip.
-- Logo and social preview image (`docs/assets/`); the extension icons now use the new mark.
-- `examples/demo-shop`, a styled static shop to try the agent on, and README demo GIF and screenshots.
-- `DB_RECORD_VIDEO_DIR` records a video of each isolated task context.
-- MIT license, contributing guide, security policy, code of conduct, issue and pull request templates, CI workflow.
+- A real `dbrowser` command (`run`, `serve`, `mcp`, `doctor`, ...) and `dbrowser --version`.
+- `dbrowser doctor`: checks the API key, Chromium, the extension, ports and (with `--online`) the Decisions API. See `docs/doctor.md`.
+- Docker image (non-root, healthcheck) and a compose file bound to localhost. See `docs/docker.md`.
+- Release automation: tag-driven GitHub release with wheel, sdist and extension zip; manual PyPI publish workflow. See `docs/releasing.md`.
+- `examples/recipes` (extract, fill a form, parallel agents, price watch), a styled `examples/demo-shop`, and a 12-task shop benchmark (`bench/shop_tasks.jsonl`, `bench --site`).
+- Multi-agent demo videos, README screenshots, logo, social preview image; `DB_RECORD_VIDEO_DIR`.
+- Per-command timeouts with clear messages, `ruff` config, pre-commit config, Dependabot, docs site config.
+- MIT license, contributing guide, security policy, code of conduct, issue and pull request templates.
+
+### Fixed
+- The agent no longer scrolls when a confident, visible element exists or the page has nothing below. This removed a scroll step and an LLM escalation from the demo shop run.
+- Extension: several agents of one team starting at once created several tab groups (two separate races). Group and tile calls are now serialised.
+- A reconnecting extension fails in-flight calls immediately instead of waiting out their timeout.
+
+### Changed
+- README rewritten for the first public release.
+- The extension test no longer writes screenshots to a hard-coded path. Set `DB_TEST_SHOTS_DIR` to keep them.
+- The extension is shipped inside the wheel as the `dbrowser_extension` package.
 
 ## [0.2.0] - 2026-12
 

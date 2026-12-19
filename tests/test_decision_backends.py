@@ -3,8 +3,7 @@ import pytest
 from dbrowser import decision
 from dbrowser.agent import Agent, Task
 from dbrowser.config import Config
-from dbrowser.decision import (Answer, DecisionResponse, Question, available_backends, create_backend,
-                               register_backend, text_block)
+from dbrowser.decision import DecisionResponse, Question, available_backends, create_backend, register_backend, text_block
 from dbrowser.heuristic import HeuristicDecisionClient
 
 
@@ -71,10 +70,11 @@ def test_entry_point_backend(cfg, monkeypatch):
 
 async def test_heuristic_answers_every_question_type():
     client = HeuristicDecisionClient()
-    ctx = ("TASK: Search for laptop and add it to cart\nKNOWN VALUES:\n- query: laptop\nHISTORY:\n(start)\n"
-           "CHANGE SINCE LAST STEP:\n(new page)\nURL: http://x\nTitle: t\nElements:\n")
-    crit = {"e1": '[1] link "Home"', "e2": '[2] searchbox "Search products"', "e3": '[3] button "Search"',
-            "none": "None"}
+    ctx = (
+        "TASK: Search for laptop and add it to cart\nKNOWN VALUES:\n- query: laptop\nHISTORY:\n(start)\n"
+        "CHANGE SINCE LAST STEP:\n(new page)\nURL: http://x\nTitle: t\nElements:\n"
+    )
+    crit = {"e1": '[1] link "Home"', "e2": '[2] searchbox "Search products"', "e3": '[3] button "Search"', "none": "None"}
     qs = {
         "target": Question("choice", "which", crit),
         "done": Question("noul", "done?"),
@@ -105,8 +105,13 @@ async def test_heuristic_flags_payment_as_risky():
 async def test_agent_runs_shop_task_with_heuristic_backend(driver, cfg, site_url):
     cfg.decision_backend = "heuristic"
     dec = create_backend(cfg)
-    task = Task(goal="Search for laptop and add Laptop Pro 14 to cart", start_url=f"{site_url}/index.html",
-                slots={"query": "laptop"}, success_text_contains="Added to cart: Laptop Pro 14", max_steps=10)
+    task = Task(
+        goal="Search for laptop and add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/index.html",
+        slots={"query": "laptop"},
+        success_text_contains="Added to cart: Laptop Pro 14",
+        max_steps=10,
+    )
     res = await Agent(driver, dec, None, cfg).run(task)  # no LLM: fully offline
     assert res.status == "success", res.to_dict()
     assert res.usage["llm_calls"] == 0 and res.usage["decision_calls"] >= 3

@@ -58,8 +58,9 @@ async def test_screenshot_is_downscaled_jpeg(driver, site_url, cfg):
     await driver.goto(f"{site_url}/index.html")
     jpg = await driver.screenshot()
     assert jpg[:2] == b"\xff\xd8"
-    from PIL import Image
     import io
+
+    from PIL import Image
 
     assert Image.open(io.BytesIO(jpg)).width <= cfg.screenshot_max_width
 

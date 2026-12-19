@@ -11,15 +11,17 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 MARK = "[redacted:{}]"
 MARK_PREFIX = "[redacted"
 
 # Keys whose string values are identifiers or enums written by dbrowser itself: never touched.
-SAFE_KEYS = frozenset({"task_id", "id", "client", "source", "kind", "escalated", "approval", "status", "browser",
-                       "role", "choice", "model"})
+SAFE_KEYS = frozenset(
+    {"task_id", "id", "client", "source", "kind", "escalated", "approval", "status", "browser", "role", "choice", "model"}
+)
 # Keys holding URLs: secrets in query strings are masked, but digit runs (ids) are left alone.
 URL_KEYS = frozenset({"url", "start_url", "final_url", "href"})
 
@@ -35,9 +37,11 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 _QUERY_SECRET = re.compile(
     r"(?i)([?&;](?:access_token|id_token|refresh_token|token|api_?key|key|secret|password|passwd|sig|signature|"
-    r"auth|session|sid|code)=)[^&#\s\"']+")
+    r"auth|session|sid|code)=)[^&#\s\"']+"
+)
 _ASSIGN_SECRET = re.compile(
-    r"(?i)\b(password|passwd|pwd|passphrase|secret|api[_-]?key|access[_-]?token|token)(\s*[:=]\s*)(?!\[redacted)([^\s\"',;]{3,})")
+    r"(?i)\b(password|passwd|pwd|passphrase|secret|api[_-]?key|access[_-]?token|token)(\s*[:=]\s*)(?!\[redacted)([^\s\"',;]{3,})"
+)
 _EMAIL = re.compile(r"(?<![\w.+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}\b")
 _CARD = re.compile(r"(?<![\d\-])(?:\d[ \-]?){12,18}\d(?![\d\-])")
 _PHONE = re.compile(r"(?<![\w.\-/])\+?\(?\d[\d\s().\-]{7,}\d(?![\w\-])")
@@ -45,7 +49,8 @@ _IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 
 _SECRET_FIELD = re.compile(
     r"(?i)\b(pass(?:word|wd|phrase|code)|pwd|secret|otp|2fa|mfa|cvv|cvc|pin|ssn|token|api[ _\-]?key|"
-    r"security code|verification code|one[ \-]time|card (?:number|no)|credit card|account number|iban)\b")
+    r"security code|verification code|one[ \-]time|card (?:number|no)|credit card|account number|iban)\b"
+)
 
 
 def enabled() -> bool:

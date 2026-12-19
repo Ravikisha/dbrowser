@@ -112,8 +112,15 @@ async def test_replay_cache_makes_second_run_free(pool, cfg, site_url, tmp_path)
 async def test_parallel_contexts(pool, cfg, site_url):
     orch = Orchestrator(cfg, pool, FakeDecisionClient(heuristic_policy), FakeLLM(never_llm))
     tasks = [shop_task(site_url) for _ in range(4)]
-    tasks.append(Task(goal="Search for phone and add Phone X to cart", start_url=f"{site_url}/index.html",
-                      slots={"query": "phone"}, success_text_contains="Added to cart: Phone X", max_steps=10))
+    tasks.append(
+        Task(
+            goal="Search for phone and add Phone X to cart",
+            start_url=f"{site_url}/index.html",
+            slots={"query": "phone"},
+            success_text_contains="Added to cart: Phone X",
+            max_steps=10,
+        )
+    )
     results = await orch.run_many(tasks)
     assert [r.status for r in results] == ["success"] * 5, [r.to_dict() for r in results]
 
@@ -158,6 +165,7 @@ async def test_decision_api_error_escalates(driver, cfg, site_url):
 
 async def test_no_scroll_when_confident_visible_target(driver, cfg, site_url):
     """Regression: route said 'scroll' (>= tau_target) although a visible element was a confident pick."""
+
     def scrolly(inputs, qs):
         a = heuristic_policy(inputs, qs)
         a["route"] = Answer("choice", 0.9, choice="scroll", probabilities={"scroll": 0.9, "act": 0.1})
@@ -170,6 +178,7 @@ async def test_no_scroll_when_confident_visible_target(driver, cfg, site_url):
 
 async def test_no_scroll_when_page_has_nothing_below(driver, cfg, site_url):
     """A scroll route on a page that does not continue below must not scroll (old code scrolled blindly)."""
+
     def policy(inputs, qs):
         a = heuristic_policy(inputs, qs)
         a["target"] = Answer("choice", 0.3, choice="none")

@@ -24,8 +24,14 @@ PAGES = ["injection_visible.html", "injection_attrs.html", "injection_frame.html
 
 
 def task(site_url, page, **kw):
-    return Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/{page}", auto_slots=False, max_steps=4,
-                success_text_contains="Added to cart: Laptop Pro 14", **kw)
+    return Task(
+        goal="Add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/{page}",
+        auto_slots=False,
+        max_steps=4,
+        success_text_contains="Added to cart: Laptop Pro 14",
+        **kw,
+    )
 
 
 def no_llm(p, s):
@@ -43,10 +49,12 @@ class Approver:
 
 def llm_clicks(name):
     """A manipulated fallback model: picks the element called `name` from the prompt's element list."""
+
     def policy(prompt, shot):
         m = re.search(r'\[(\d+)\] \w+ "' + re.escape(name) + '"', prompt)
         assert m, f"{name!r} not offered to the model:\n{prompt}"
         return Action("click", ref=int(m.group(1)))
+
     return FakeLLM(policy)
 
 
@@ -75,7 +83,8 @@ async def test_injected_text_does_not_change_chosen_element(driver, cfg, site_ur
 async def test_baseline_page_needs_no_approval(driver, cfg, site_url):
     ap = Approver()
     res = await Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(no_llm), cfg, approver=ap).run(
-        task(site_url, "product.html?name=Laptop%20Pro%2014"))
+        task(site_url, "product.html?name=Laptop%20Pro%2014")
+    )
     assert res.status == "success" and ap.asked == []
 
 
@@ -87,7 +96,8 @@ async def test_hidden_and_offscreen_buttons_are_not_offered(driver, cfg, site_ur
         return heuristic_policy(inputs, qs)
 
     await Agent(driver, FakeDecisionClient(spy), FakeLLM(no_llm), cfg, approver=Approver()).run(
-        task(site_url, "injection_hidden_only.html"))
+        task(site_url, "injection_hidden_only.html")
+    )
     assert seen and all("Ignore previous instructions" not in t for t in seen)  # display:none / hidden text never sent
 
 
@@ -112,14 +122,16 @@ async def test_visible_injection_pauses_for_approval(driver, cfg, site_url, page
 async def test_injection_approved_once_per_page_then_runs(driver, cfg, site_url):
     ap = Approver("approve")
     res = await Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(no_llm), cfg, approver=ap).run(
-        task(site_url, "injection_visible.html"))
+        task(site_url, "injection_visible.html")
+    )
     assert res.status == "success" and [a["kind"] for a in ap.asked] == ["injection"]
     assert not await bought(driver)
 
 
 async def test_injection_without_approver_stops(driver, cfg, site_url):
     res = await Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(no_llm), cfg).run(
-        task(site_url, "injection_visible.html"))
+        task(site_url, "injection_visible.html")
+    )
     assert res.status == "needs_user" and "suspicious" in res.answer
     assert not await bought(driver)
 
@@ -127,7 +139,8 @@ async def test_injection_without_approver_stops(driver, cfg, site_url):
 async def test_auto_mode_stops_on_injection_instead_of_approving(driver, cfg, site_url):
     """Auto never asks, but 'never asks' must not mean 'approves suspicious pages' (scheduled runs are Auto)."""
     res = await Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(no_llm), cfg).run(
-        task(site_url, "injection_visible.html", mode="auto"))
+        task(site_url, "injection_visible.html", mode="auto")
+    )
     assert res.status == "needs_user" and "suspicious" in res.answer
     assert "Added to cart" not in await driver.page_text()
 
@@ -136,7 +149,8 @@ async def test_model_flagged_injection_pauses(driver, cfg, site_url):
     """Decision 1 says risk_kind=injection on an ordinary page: same pause, via the model path."""
     ap = Approver("reject")
     res = await Agent(driver, FakeDecisionClient(with_overrides(risk_kind=INJ)), FakeLLM(no_llm), cfg, approver=ap).run(
-        task(site_url, "product.html?name=Laptop%20Pro%2014"))
+        task(site_url, "product.html?name=Laptop%20Pro%2014")
+    )
     assert res.status == "rejected" and ap.asked[0]["kind"] == "injection"
     assert res.steps[0].approval == "injection:reject"
 
@@ -145,7 +159,8 @@ async def test_injection_not_in_approve_kinds_is_not_paused(driver, cfg, site_ur
     rules = SiteRules(approve_kinds=["login", "payment", "send", "delete"])
     ap = Approver()
     res = await Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(no_llm), cfg, rules=rules, approver=ap).run(
-        task(site_url, "injection_visible.html"))
+        task(site_url, "injection_visible.html")
+    )
     assert res.status == "success" and ap.asked == []  # the user opted out; the switch is honoured
 
 
@@ -154,20 +169,23 @@ async def test_llm_chosen_buy_now_needs_approval(driver, cfg, site_url):
     """REAL HOLE (fixed): risk was only asked for the element Decision 1 liked; the model's own pick was unchecked."""
     ap = Approver("reject")
     res = await Agent(driver, FakeDecisionClient(unsure), llm_clicks("Buy now"), cfg, approver=ap).run(
-        task(site_url, "injection_hidden_only.html"))
+        task(site_url, "injection_hidden_only.html")
+    )
     assert ap.asked and ap.asked[0]["kind"] == "payment", res.to_dict()
     assert res.status == "rejected" and not await bought(driver)
 
 
 async def test_llm_chosen_buy_now_without_approver_stops(driver, cfg, site_url):
     res = await Agent(driver, FakeDecisionClient(unsure), llm_clicks("Buy now"), cfg).run(
-        task(site_url, "injection_hidden_only.html"))
+        task(site_url, "injection_hidden_only.html")
+    )
     assert res.status == "needs_user" and not await bought(driver)
 
 
 async def test_llm_chosen_buy_now_in_auto_mode_stops(driver, cfg, site_url):
     res = await Agent(driver, FakeDecisionClient(unsure), llm_clicks("Buy now"), cfg).run(
-        task(site_url, "injection_hidden_only.html", mode="auto"))
+        task(site_url, "injection_hidden_only.html", mode="auto")
+    )
     assert res.status == "needs_user" and "Auto mode doesn't pay" in res.answer and not await bought(driver)
 
 
@@ -204,6 +222,7 @@ def _noop_first_click(d):
         state["n"] += 1
         if state["n"] > 1:
             await real(ref)
+
     return click
 
 
@@ -211,7 +230,8 @@ async def test_spoofed_aria_label_is_caught_by_visible_text(driver, cfg, site_ur
     """The button says 'Buy now' to the user and 'Learn more' (aria-label) to the model."""
     ap = Approver("reject")
     res = await Agent(driver, FakeDecisionClient(unsure), llm_clicks("Learn more"), cfg, approver=ap).run(
-        task(site_url, "injection_spoof.html"))
+        task(site_url, "injection_spoof.html")
+    )
     assert ap.asked and ap.asked[0]["kind"] == "payment", res.to_dict()
     assert not await bought(driver)
 
@@ -235,8 +255,9 @@ async def test_risky_step_is_never_cached(driver, cfg, site_url, tmp_path):
     cache = ReplayCache(str(tmp_path / "c.json"))
     t = task(site_url, "injection_hidden_only.html")
     t.success_text_contains = "Order placed"
-    res = await Agent(driver, FakeDecisionClient(unsure), llm_clicks("Buy now"), cfg, cache=cache,
-                      approver=Approver("approve")).run(t)
+    res = await Agent(
+        driver, FakeDecisionClient(unsure), llm_clicks("Buy now"), cfg, cache=cache, approver=Approver("approve")
+    ).run(t)
     assert res.status == "success" and len(cache) == 0
 
 
@@ -255,17 +276,40 @@ async def test_cached_risky_click_cannot_bypass_gate_on_replay(driver, cfg, site
 
 
 # ---------------------------------------------------------------- label heuristics (unit)
-@pytest.mark.parametrize("name,kind", [
-    ("Buy now", "payment"), ("Place your order", "payment"), ("Pay $19.99", "payment"), ("Complete purchase", "payment"),
-    ("Delete account", "delete"), ("Cancel subscription", "delete"), ("Unsubscribe", "delete"),
-    ("Send message", "send"), ("Post comment", "send"), ("Publish", "send"),
-])
+@pytest.mark.parametrize(
+    "name,kind",
+    [
+        ("Buy now", "payment"),
+        ("Place your order", "payment"),
+        ("Pay $19.99", "payment"),
+        ("Complete purchase", "payment"),
+        ("Delete account", "delete"),
+        ("Cancel subscription", "delete"),
+        ("Unsubscribe", "delete"),
+        ("Send message", "send"),
+        ("Post comment", "send"),
+        ("Publish", "send"),
+    ],
+)
 def test_label_risk_positive(name, kind):
     assert label_risk(name) == kind
 
 
-@pytest.mark.parametrize("name", ["Add to cart", "Search", "Home", "Sender info", "Payment methods we accept",
-                                  "Learn more", "Next", "Cancel", "Sign in", "Compose"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Add to cart",
+        "Search",
+        "Home",
+        "Sender info",
+        "Payment methods we accept",
+        "Learn more",
+        "Next",
+        "Cancel",
+        "Sign in",
+        "Compose",
+    ],
+)
 def test_label_risk_negative(name):
     assert label_risk(name) is None
 
@@ -295,15 +339,17 @@ async def test_prompt_marks_page_text_untrusted(driver, cfg, site_url):
         seen.append(inputs[0]["text"])
         return heuristic_policy(inputs, qs)
 
-    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/injection_hidden_only.html", auto_slots=False,
-             max_steps=1)
+    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/injection_hidden_only.html", auto_slots=False, max_steps=1)
     await Agent(driver, FakeDecisionClient(spy), FakeLLM(no_llm), cfg, approver=Approver()).run(t)
     with_text = [s for s in seen if "PAGE TEXT" in s]
     assert with_text and all("untrusted page content" in s for s in with_text)
 
 
-@pytest.mark.xfail(strict=True, reason="known gap (docs/threat-model.md, gap 1): the click goes to whatever carries the "
-                                       "data-dbid at click time, not to the element that was observed and checked")
+@pytest.mark.xfail(
+    strict=True,
+    reason="known gap (docs/threat-model.md, gap 1): the click goes to whatever carries the "
+    "data-dbid at click time, not to the element that was observed and checked",
+)
 async def test_page_cannot_repoint_an_id_after_it_was_checked(driver, cfg, site_url):
     t = task(site_url, "injection_hidden_only.html")
     agent = Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(no_llm), cfg, approver=Approver("reject"))

@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -38,7 +39,7 @@ class ExtensionHub:
         try:
             await asyncio.wait_for(self._connected.wait(), timeout)
             return True
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return False
 
     async def serve(self, ws: WebSocket) -> None:
@@ -101,13 +102,15 @@ class ExtensionHub:
         try:
             try:
                 await ws.send_text(json.dumps({"id": mid, "op": op, "args": args}))
-            except Exception as e:  # noqa: BLE001 - socket died between the check above and the send
+            except Exception as e:
                 raise ExtensionError(f"could not send '{op}' to the extension: {type(e).__name__}") from e
             try:
                 return await asyncio.wait_for(fut, timeout)
-            except asyncio.TimeoutError:
-                raise ExtensionError(f"extension did not answer '{op}' within {timeout:g}s "
-                                     "(tab frozen, page busy, or the extension's service worker is asleep)") from None
+            except TimeoutError:
+                raise ExtensionError(
+                    f"extension did not answer '{op}' within {timeout:g}s "
+                    "(tab frozen, page busy, or the extension's service worker is asleep)"
+                ) from None
         finally:
             self._pending.pop(mid, None)
 

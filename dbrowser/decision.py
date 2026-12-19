@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import base64
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 import httpx
 
@@ -99,15 +100,17 @@ class GeminiDecisionClient:
     async def decide(self, inputs: list[dict], questions: dict[str, Question]) -> DecisionResponse:
         body = {"model": self.model, "input": inputs, "questions": {k: q.to_wire() for k, q in questions.items()}}
         t0 = time.perf_counter()
-        r = await post_with_retry(self._http, 
-            f"{self.cfg.api_base}/decisions", json=body, headers={"x-goog-api-key": self.cfg.api_key}
+        r = await post_with_retry(
+            self._http, f"{self.cfg.api_base}/decisions", json=body, headers={"x-goog-api-key": self.cfg.api_key}
         )
         latency = (time.perf_counter() - t0) * 1000
         if r.status_code >= 400:
             raise RuntimeError(f"Decisions API {r.status_code}: {r.text[:500]}")
         data = r.json()
         usage = data.get("usage", {})
-        img = sum(m.get("tokens", 0) for m in usage.get("input_tokens_by_modality", []) if m.get("modality", "").lower() == "image")
+        img = sum(
+            m.get("tokens", 0) for m in usage.get("input_tokens_by_modality", []) if m.get("modality", "").lower() == "image"
+        )
         return DecisionResponse(
             answers={k: parse_answer(v) for k, v in data.get("answers", {}).items()},
             input_tokens=int(usage.get("total_input_tokens", usage.get("total_tokens", 0))),
@@ -168,7 +171,7 @@ def _entry_points() -> dict[str, Any]:
 
     try:
         return {ep.name.lower(): ep for ep in entry_points(group=ENTRY_POINT_GROUP)}
-    except Exception:  # noqa: BLE001 - broken package metadata must not break the default backend
+    except Exception:
         return {}
 
 
@@ -185,8 +188,10 @@ def create_backend(cfg: Config | None = None, name: str | None = None) -> Decisi
     if factory is None and key in (eps := _entry_points()):
         factory = eps[key].load()  # the entry point names the factory callable
     if factory is None:
-        raise ValueError(f"Unknown decision backend {key!r}. Available: {', '.join(available_backends())}. "
-                         "Set DB_DECISION_BACKEND, or register one with dbrowser.decision.register_backend().")
+        raise ValueError(
+            f"Unknown decision backend {key!r}. Available: {', '.join(available_backends())}. "
+            "Set DB_DECISION_BACKEND, or register one with dbrowser.decision.register_backend()."
+        )
     backend = factory(cfg)
     if not hasattr(backend, "decide") or not hasattr(backend, "model"):
         raise TypeError(f"Decision backend {key!r} must provide `model` and `async decide(inputs, questions)`")

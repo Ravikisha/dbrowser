@@ -40,8 +40,12 @@ class ExtensionDriver:
 
     async def settle(self) -> None:
         try:
-            await self._call("settle", quiet=self.cfg.settle_quiet_ms, cap=self.cfg.settle_cap_ms,
-                             timeout=self.cfg.settle_cap_ms / 1000 * 4 + 10)
+            await self._call(
+                "settle",
+                quiet=self.cfg.settle_quiet_ms,
+                cap=self.cfg.settle_cap_ms,
+                timeout=self.cfg.settle_cap_ms / 1000 * 4 + 10,
+            )
         except ActionError:
             pass  # navigation in progress etc.; observe() retries
 
@@ -69,8 +73,9 @@ class ExtensionDriver:
             x, y, w, h = clip
             img = img.crop((x, y, x + w, y + h))
         if img.width > self.cfg.screenshot_max_width:
-            img = img.resize((self.cfg.screenshot_max_width, round(img.height * self.cfg.screenshot_max_width / img.width)),
-                             Image.LANCZOS)
+            img = img.resize(
+                (self.cfg.screenshot_max_width, round(img.height * self.cfg.screenshot_max_width / img.width)), Image.LANCZOS
+            )
         buf = io.BytesIO()
         img.save(buf, format="JPEG", quality=60, optimize=True)
         return buf.getvalue()

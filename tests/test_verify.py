@@ -1,6 +1,6 @@
 from dbrowser.actions import Action
 from dbrowser.observe import Observation
-from dbrowser.verify import implies_state_change, looks_confirmed, update_evidence
+from dbrowser.verify import implies_navigation, implies_state_change, looks_confirmed, update_evidence
 
 
 def obs(title="", lines=()):
@@ -33,3 +33,15 @@ def test_new_page_needs_confirmation_text():
 
 def test_same_page_change_counts():
     assert update_evidence(False, Action("click", ref=1), "new text: Added to cart", obs()) is True
+
+
+def test_navigation_goals_need_a_new_page():
+    assert implies_navigation("Open the Laptop Stand from the home page")
+    assert implies_navigation("Go to the pricing page")
+    assert not implies_navigation("Add the mouse to the cart and open the cart")  # state change wins
+    assert not implies_navigation("What is the price of the USB-C Hub?")
+    c = Action("click", ref=1)
+    # landing on a product page is the goal here, so a new page is evidence without confirmation text
+    assert update_evidence(False, c, "(new page)", obs("Laptop Stand"), navigation=True) is True
+    assert update_evidence(False, c, "(new page)", obs("Laptop Stand"), navigation=False) is False
+    assert update_evidence(False, c, "(no visible change)", obs("Home"), navigation=True) is False

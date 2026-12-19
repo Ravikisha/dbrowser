@@ -67,13 +67,13 @@ class Workflow:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Workflow":
+    def from_dict(cls, d: dict) -> Workflow:
         d = dict(d)
         d["steps"] = [WorkflowStep(**s) for s in d.get("steps", [])]
         return cls(**d)
 
     @classmethod
-    def from_result(cls, name: str, goal: str, result: dict, client: str = "local", extract: str | None = None) -> "Workflow":
+    def from_result(cls, name: str, goal: str, result: dict, client: str = "local", extract: str | None = None) -> Workflow:
         steps = []
         flat = []
         for s in result.get("steps", []):
@@ -91,23 +91,43 @@ class Workflow:
             if s.get("approval") and not str(s["approval"]).endswith((":approve", ":auto")):
                 continue
             t = s.get("target") or {}
-            secret = a["kind"] == "type" and looks_secret_field(t.get("name"), t.get("ctx"), t.get("sig"),
-                                                                  (s.get("slot_key") or "").replace("_", " "))
+            secret = a["kind"] == "type" and looks_secret_field(
+                t.get("name"), t.get("ctx"), t.get("sig"), (s.get("slot_key") or "").replace("_", " ")
+            )
             if secret and s.get("slot_key"):
                 secret_keys.add(s["slot_key"])
-            steps.append(WorkflowStep(
-                kind=a["kind"], sig=t.get("sig"), role=t.get("role"), name=t.get("name"), ctx=t.get("ctx"),
-                text=None if secret else a.get("text"), submit=bool(a.get("submit")), option=a.get("option"), url=a.get("url"),
-                direction=a.get("direction", "down"), slot_key=s.get("slot_key"),
-                approval=str(s["approval"]).split(":")[0] if s.get("approval") else None,
-            ))
+            steps.append(
+                WorkflowStep(
+                    kind=a["kind"],
+                    sig=t.get("sig"),
+                    role=t.get("role"),
+                    name=t.get("name"),
+                    ctx=t.get("ctx"),
+                    text=None if secret else a.get("text"),
+                    submit=bool(a.get("submit")),
+                    option=a.get("option"),
+                    url=a.get("url"),
+                    direction=a.get("direction", "down"),
+                    slot_key=s.get("slot_key"),
+                    approval=str(s["approval"]).split(":")[0] if s.get("approval") else None,
+                )
+            )
         if not steps:
             raise ValueError("task has no replayable steps")
         first_url = next((s.get("url") for s in result.get("steps", []) if s.get("url")), None)
-        slots = {k: ("" if k in secret_keys or looks_secret_field(str(k).replace("_", " ")) else v)
-                 for k, v in (result.get("slots") or {}).items()}
-        return cls(name=name, goal=goal, start_url=result.get("start_url") or first_url, steps=steps,
-                   slots=slots, client=client, extract=extract)
+        slots = {
+            k: ("" if k in secret_keys or looks_secret_field(str(k).replace("_", " ")) else v)
+            for k, v in (result.get("slots") or {}).items()
+        }
+        return cls(
+            name=name,
+            goal=goal,
+            start_url=result.get("start_url") or first_url,
+            steps=steps,
+            slots=slots,
+            client=client,
+            extract=extract,
+        )
 
 
 class WorkflowStore:
@@ -148,8 +168,18 @@ class WorkflowStore:
 
 
 class Replayer:
-    def __init__(self, driver, decision: DecisionBackend, llm: LLMBackend | None, cfg: Config, ledger: Ledger,
-                 rules: SiteRules | None = None, approver=None, on_step=None, mode: str = "ask"):
+    def __init__(
+        self,
+        driver,
+        decision: DecisionBackend,
+        llm: LLMBackend | None,
+        cfg: Config,
+        ledger: Ledger,
+        rules: SiteRules | None = None,
+        approver=None,
+        on_step=None,
+        mode: str = "ask",
+    ):
         self.mode = mode
         self.d, self.decision, self.llm, self.cfg, self.ledger = driver, decision, llm, cfg, ledger
         self.rules = rules or SiteRules()
@@ -173,17 +203,21 @@ class Replayer:
                 [text_block(f"Recorded step: {step.describe()}\n{obs.serialize(cands)}")],
                 {"target": Question("choice", "Which element is the same as the recorded step's target?", opts)},
             )
-        except Exception:  # noqa: BLE001 - treat as drift; the agent fallback takes over
+        except Exception:
             return None, "drift"
-        self.ledger.record(CallRecord("decision", self.decision.model, resp.input_tokens, resp.image_tokens,
-                                      latency_ms=resp.latency_ms, step=idx))
+        self.ledger.record(
+            CallRecord(
+                "decision", self.decision.model, resp.input_tokens, resp.image_tokens, latency_ms=resp.latency_ms, step=idx
+            )
+        )
         a = resp.answers.get("target")
         if a and a.choice and a.choice != "none" and a.confidence >= self.cfg.tau_target:
             return int(a.choice.lstrip("e")), "decision"
         return None, "drift"
 
-    async def run(self, wf: Workflow, values: dict[str, str] | None = None, task_id: str | None = None,
-                  start_url: str | None = None) -> TaskResult:
+    async def run(
+        self, wf: Workflow, values: dict[str, str] | None = None, task_id: str | None = None, start_url: str | None = None
+    ) -> TaskResult:
         t0 = time.perf_counter()
         values = {**wf.slots, **(values or {})}
         steps: list[StepLog] = []
@@ -210,26 +244,55 @@ class Replayer:
                     return await self._fallback(wf, values, steps, tid, t0, i)
             text = values.get(st.slot_key, st.text) if st.slot_key else st.text
             option = values.get(st.slot_key, st.option) if st.slot_key else st.option
-            action = Action(st.kind, ref=ref, text=text, submit=st.submit, option=option, url=st.url,
-                            direction=st.direction, source=source)
-            log = StepLog(i, obs.url, len(obs.elements), 0, action.to_dict(),
-                          target={"sig": st.sig, "role": st.role, "name": st.name, "ctx": st.ctx},
-                          slot_key=st.slot_key)
-            floor = label_risk(st.name, visible=None) if st.kind == "click" else (
-                label_risk(None, href=st.url) if st.kind == "navigate" else None)
+            action = Action(
+                st.kind, ref=ref, text=text, submit=st.submit, option=option, url=st.url, direction=st.direction, source=source
+            )
+            log = StepLog(
+                i,
+                obs.url,
+                len(obs.elements),
+                0,
+                action.to_dict(),
+                target={"sig": st.sig, "role": st.role, "name": st.name, "ctx": st.ctx},
+                slot_key=st.slot_key,
+            )
+            floor = (
+                label_risk(st.name, visible=None)
+                if st.kind == "click"
+                else (label_risk(None, href=st.url) if st.kind == "navigate" else None)
+            )
             if floor not in self.rules.approve_kinds:
                 floor = None
-            needs = st.approval or floor or ("host" if self.rules.host_needs_approval(obs.url) else None) \
+            needs = (
+                st.approval
+                or floor
+                or ("host" if self.rules.host_needs_approval(obs.url) else None)
                 or ("step" if self.mode == "strict" else None)
+            )
             if needs:
                 kind = needs
                 if self.mode == "auto":  # same rule as Agent._ask: unattended runs cannot wave these through
-                    verdict = "timeout" if kind in ("login", "captcha", "injection") or (
-                        kind == "payment" and not self.rules.auto_payments) else "auto"
+                    verdict = (
+                        "timeout"
+                        if kind in ("login", "captcha", "injection") or (kind == "payment" and not self.rules.auto_payments)
+                        else "auto"
+                    )
                 else:
-                    verdict = "timeout" if self.approver is None else await self.approver(
-                        {"kind": kind, "title": APPROVAL_TEXT.get(kind, "Approval needed"), "detail": st.describe(),
-                         "step": i, "url": obs.url, "action": action.to_dict(), "options": ["approve", "reject"]})
+                    verdict = (
+                        "timeout"
+                        if self.approver is None
+                        else await self.approver(
+                            {
+                                "kind": kind,
+                                "title": APPROVAL_TEXT.get(kind, "Approval needed"),
+                                "detail": st.describe(),
+                                "step": i,
+                                "url": obs.url,
+                                "action": action.to_dict(),
+                                "options": ["approve", "reject"],
+                            }
+                        )
+                    )
                 log.approval = f"{kind}:{verdict}"
                 if verdict not in ("approve", "auto"):
                     status = "rejected" if verdict == "reject" else "needs_user"
@@ -241,7 +304,7 @@ class Replayer:
                 await self.d.highlight(ref, action.human(st.name or ""), self.cfg.show_delay_ms, kind=st.kind)
             try:
                 await execute_action(self.d, action)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.error = f"{type(e).__name__}: {str(e)[:200]}"
                 log.ms = (time.perf_counter() - ts) * 1000
                 steps.append(log)
@@ -255,14 +318,30 @@ class Replayer:
         await self.d.settle()
         return TaskResult(tid, status, answer, steps, self.ledger.summary(), (time.perf_counter() - t0) * 1000, values, url)
 
-    async def _fallback(self, wf: Workflow, values: dict, steps: list[StepLog], tid: str, t0: float,
-                        at: int) -> TaskResult:
+    async def _fallback(self, wf: Workflow, values: dict, steps: list[StepLog], tid: str, t0: float, at: int) -> TaskResult:
         """Page changed too much: the regular agent continues from here with the workflow's goal."""
-        agent = Agent(self.d, self.decision, self.llm, self.cfg, self.ledger, None, on_step=self.on_step,
-                      rules=self.rules, approver=self.approver)
+        agent = Agent(
+            self.d,
+            self.decision,
+            self.llm,
+            self.cfg,
+            self.ledger,
+            None,
+            on_step=self.on_step,
+            rules=self.rules,
+            approver=self.approver,
+        )
         sub = await agent.run(Task(goal=wf.goal, start_url=None, slots=values, auto_slots=False, id=tid, mode=self.mode))
         for s in sub.steps:
             s.step += len(steps)
             s.escalated = f"replay_drift@{at}" + (f"/{s.escalated}" if s.escalated else "")
-        return TaskResult(tid, sub.status, sub.answer, steps + sub.steps, self.ledger.summary(),
-                          (time.perf_counter() - t0) * 1000, values, wf.start_url)
+        return TaskResult(
+            tid,
+            sub.status,
+            sub.answer,
+            steps + sub.steps,
+            self.ledger.summary(),
+            (time.perf_counter() - t0) * 1000,
+            values,
+            wf.start_url,
+        )

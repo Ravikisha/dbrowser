@@ -1,11 +1,11 @@
-﻿"""Command line (installed as `dbrowser`; `python -m dbrowser.cli` works too).
+"""Command line (installed as `dbrowser`; `python -m dbrowser.cli` works too).
 
-    dbrowser serve [--port 8000] [--contexts 4] [--show]
-    dbrowser run "goal" https://start.url [--slot key=value ...]
-    dbrowser mcp                   # MCP server for AI tools (needs `serve` running)
-    dbrowser probe-decision        # one real Decisions API call, prints raw JSON
-    dbrowser observe https://url   # print the compact observation (no API key needed)
-    dbrowser doctor [--online]     # check the install and say what is missing
+dbrowser serve [--port 8000] [--contexts 4] [--show]
+dbrowser run "goal" https://start.url [--slot key=value ...]
+dbrowser mcp                   # MCP server for AI tools (needs `serve` running)
+dbrowser probe-decision        # one real Decisions API call, prints raw JSON
+dbrowser observe https://url   # print the compact observation (no API key needed)
+dbrowser doctor [--online]     # check the install and say what is missing
 """
 
 from __future__ import annotations
@@ -115,8 +115,12 @@ def package_extension() -> str:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(prog="dbrowser", epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter,
-                                description="Decision-first, low-token browser automation: backend, CLI and MCP server.")
+    p = argparse.ArgumentParser(
+        prog="dbrowser",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Decision-first, low-token browser automation: backend, CLI and MCP server.",
+    )
     p.add_argument("--version", action="version", version=f"dbrowser {get_version()}")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="start the backend and web UI")
@@ -177,8 +181,10 @@ def main() -> None:
 
         cfg = Config()
         if args.host not in ("127.0.0.1", "localhost", "::1") and not cfg.api_token:
-            raise SystemExit(f"Refusing to serve on {args.host} without DB_API_TOKEN: anyone on the network could "
-                             "control the connected browsers. Set DB_API_TOKEN in .env, or use --host 127.0.0.1.")
+            raise SystemExit(
+                f"Refusing to serve on {args.host} without DB_API_TOKEN: anyone on the network could "
+                "control the connected browsers. Set DB_API_TOKEN in .env, or use --host 127.0.0.1."
+            )
         if args.show:
             cfg.headless, cfg.show_actions = False, True
         if args.profile:
@@ -221,8 +227,8 @@ def main() -> None:
             for c in reg.list():
                 print(f"{c.id:10} {c.name:20} admin={c.admin} rules={c.rules}")
     elif args.cmd == "traces":
-        from .retention import prune
         from .redact import redact_file
+        from .retention import prune
 
         cfg = Config()
         if args.action == "prune":

@@ -51,14 +51,24 @@ class Element:
     vis: str | None = None  # visible text when it differs from the accessible name (aria-label); never sent to models
 
     @classmethod
-    def from_raw(cls, d: dict) -> "Element":
+    def from_raw(cls, d: dict) -> Element:
         return cls(
-            id=d["id"], tag=d["tag"], role=d["role"], name=d.get("name", ""),
-            bbox=tuple(d.get("bbox", (0, 0, 0, 0))), in_viewport=d.get("inViewport", True),
-            href=d.get("href"), input_type=d.get("inputType"), value=d.get("value"),
-            placeholder=d.get("placeholder"), options=d.get("options"),
-            checked=d.get("checked", False), disabled=d.get("disabled", False),
-            ctx=d.get("ctx"), frame=d.get("frame", 0), cross_origin=d.get("crossOrigin", False),
+            id=d["id"],
+            tag=d["tag"],
+            role=d["role"],
+            name=d.get("name", ""),
+            bbox=tuple(d.get("bbox", (0, 0, 0, 0))),
+            in_viewport=d.get("inViewport", True),
+            href=d.get("href"),
+            input_type=d.get("inputType"),
+            value=d.get("value"),
+            placeholder=d.get("placeholder"),
+            options=d.get("options"),
+            checked=d.get("checked", False),
+            disabled=d.get("disabled", False),
+            ctx=d.get("ctx"),
+            frame=d.get("frame", 0),
+            cross_origin=d.get("crossOrigin", False),
             vis=d.get("vis"),
         )
 
@@ -123,11 +133,14 @@ class Observation:
         self.by_id = {e.id: e for e in self.elements}
 
     @classmethod
-    def from_raw(cls, raw: dict) -> "Observation":
+    def from_raw(cls, raw: dict) -> Observation:
         return cls(
-            url=raw["url"], title=raw.get("title", ""), headings=raw.get("headings", []),
+            url=raw["url"],
+            title=raw.get("title", ""),
+            headings=raw.get("headings", []),
             elements=[Element.from_raw(e) for e in raw.get("elements", [])],
-            scroll_y=raw.get("scrollY", 0), scroll_height=raw.get("scrollHeight", 0),
+            scroll_y=raw.get("scrollY", 0),
+            scroll_height=raw.get("scrollHeight", 0),
             viewport=tuple(raw.get("viewport", (1280, 800))),
             text_lines=raw.get("textLines", []),
         )

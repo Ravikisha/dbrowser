@@ -17,5 +17,8 @@ def extension_dir() -> Path:
         import dbrowser_extension
     except ImportError:
         return repo
-    return Path(dbrowser_extension.__file__).resolve().parent if getattr(dbrowser_extension, "__file__", None) else Path(
-        list(dbrowser_extension.__path__)[0])
+    return (
+        Path(dbrowser_extension.__file__).resolve().parent
+        if getattr(dbrowser_extension, "__file__", None)
+        else Path(list(dbrowser_extension.__path__)[0])
+    )

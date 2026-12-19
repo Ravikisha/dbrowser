@@ -67,19 +67,30 @@ def test_secret_field_detection():
 
 
 def test_step_typed_into_password_field_is_masked_whole():
-    step = {"step": 2, "url": "https://x.test/login", "action": {"kind": "type", "ref": 4, "text": "plain-word"},
-            "target": {"sig": "textbox|Password|", "role": "textbox", "name": "Password", "ctx": None}, "slot_key": "pw"}
+    step = {
+        "step": 2,
+        "url": "https://x.test/login",
+        "action": {"kind": "type", "ref": 4, "text": "plain-word"},
+        "target": {"sig": "textbox|Password|", "role": "textbox", "name": "Password", "ctx": None},
+        "slot_key": "pw",
+    }
     out = redact.redact_step(step)
     assert out["action"]["text"] == "[redacted:secret]"
     assert step["action"]["text"] == "plain-word"  # input untouched
-    ok = redact.redact_step({**step, "target": {"name": "Search", "role": "searchbox", "sig": "searchbox|Search|"},
-                             "slot_key": "query"})
+    ok = redact.redact_step(
+        {**step, "target": {"name": "Search", "role": "searchbox", "sig": "searchbox|Search|"}, "slot_key": "query"}
+    )
     assert ok["action"]["text"] == "plain-word"
 
 
 def test_fill_many_fields_masked_per_field():
-    step = {"step": 0, "action": {"kind": "fill_many", "fields": [
-        {"text": "me", "target": {"name": "Username"}}, {"text": "s3cretish", "target": {"name": "Password"}}]}}
+    step = {
+        "step": 0,
+        "action": {
+            "kind": "fill_many",
+            "fields": [{"text": "me", "target": {"name": "Username"}}, {"text": "s3cretish", "target": {"name": "Password"}}],
+        },
+    }
     f = redact.redact_step(step)["action"]["fields"]
     assert f[0]["text"] == "me" and f[1]["text"] == "[redacted:secret]"
 
@@ -92,18 +103,36 @@ def test_known_slot_secrets_masked_everywhere():
 
 
 def test_safe_keys_and_non_strings_untouched():
-    rec = {"task_id": "1234567890", "id": "r1766123456789", "client": "local", "at": 1766123456.789, "n": 1234567890,
-           "source": "decision"}
+    rec = {
+        "task_id": "1234567890",
+        "id": "r1766123456789",
+        "client": "local",
+        "at": 1766123456.789,
+        "n": 1234567890,
+        "source": "decision",
+    }
     assert redact.redact_obj(rec) == rec
 
 
 def test_redact_file_round_trip(tmp_path):
     src = tmp_path / "t1.jsonl"
     lines = [
-        {"task_id": "t1", "step": 0, "url": f"https://x.test/?token={'z' * 12}", "goal": f"mail bob@example.com {GKEY}",
-         "action": {"kind": "click", "ref": 3, "source": "decision"}, "decision": {"target": {"choice": "e3", "conf": 0.91}}},
-        {"task_id": "t1", "step": 1, "url": "https://x.test/", "goal": "g", "action": {"kind": "type", "text": "hello"},
-         "error": f"Bearer {'k' * 20} rejected"},
+        {
+            "task_id": "t1",
+            "step": 0,
+            "url": f"https://x.test/?token={'z' * 12}",
+            "goal": f"mail bob@example.com {GKEY}",
+            "action": {"kind": "click", "ref": 3, "source": "decision"},
+            "decision": {"target": {"choice": "e3", "conf": 0.91}},
+        },
+        {
+            "task_id": "t1",
+            "step": 1,
+            "url": "https://x.test/",
+            "goal": "g",
+            "action": {"kind": "type", "text": "hello"},
+            "error": f"Bearer {'k' * 20} rejected",
+        },
     ]
     src.write_text("\n".join(json.dumps(x) for x in lines) + "\nnot json " + SK + "\n", encoding="utf-8")
     dst, changed = redact.redact_file(src)
@@ -126,9 +155,19 @@ def test_enabled_env(monkeypatch):
 
 # ---------------------------------------------------------------- job log, ledger, calibration keep working
 def test_job_log_redacted_and_stats_still_work(tmp_path):
-    rec = {"id": "j1", "client": "local", "goal": f"login as a@b.io with {GKEY}", "browser": "playwright", "kind": "task",
-           "at": time.time(), "status": "success", "steps": 3, "by_source": {"decision": 3},
-           "usage": {"decision_calls": 3, "llm_calls": 0, "input_tokens": 900, "cost_usd": 0.00009}, "wall_ms": 10}
+    rec = {
+        "id": "j1",
+        "client": "local",
+        "goal": f"login as a@b.io with {GKEY}",
+        "browser": "playwright",
+        "kind": "task",
+        "at": time.time(),
+        "status": "success",
+        "steps": 3,
+        "by_source": {"decision": 3},
+        "usage": {"decision_calls": 3, "llm_calls": 0, "input_tokens": 900, "cost_usd": 0.00009},
+        "wall_ms": 10,
+    }
     append_job(str(tmp_path), rec, redact=True)
     raw = (tmp_path / "jobs.jsonl").read_text(encoding="utf-8")
     assert GKEY not in raw and "a@b.io" not in raw
@@ -146,11 +185,18 @@ async def test_agent_trace_redacted_and_cache_and_ledger_intact(driver, cfg, sit
     trace = tmp_path / "tr" / "t.jsonl"
     cache = ReplayCache(str(tmp_path / "c.json"))
     led = Ledger(cfg.prices)
-    task = Task(goal="Search for laptop and add Laptop Pro 14 to cart", start_url=f"{site_url}/index.html",
-                slots={"query": "laptop"}, success_text_contains="Added to cart: Laptop Pro 14", max_steps=10, id="t1")
+    task = Task(
+        goal="Search for laptop and add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/index.html",
+        slots={"query": "laptop"},
+        success_text_contains="Added to cart: Laptop Pro 14",
+        max_steps=10,
+        id="t1",
+    )
     task.goal += f" (ref {GKEY})"
-    res = await Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(lambda p, s: None), cfg, led, cache,
-                      trace_path=trace).run(task)
+    res = await Agent(
+        driver, FakeDecisionClient(heuristic_policy), FakeLLM(lambda p, s: None), cfg, led, cache, trace_path=trace
+    ).run(task)
     assert res.status == "success", res.to_dict()
     raw = trace.read_text(encoding="utf-8")
     assert GKEY not in raw
@@ -169,8 +215,10 @@ async def test_typed_credentials_never_cached_or_traced(driver, cfg, site_url, t
 
     secret = "tr0ub4dor" + "&3xyz"
     page = tmp_path / "pw.html"
-    page.write_text('<html><body><form><input type="password" aria-label="Password" id="p">'
-                    '<button type="button" onclick="document.title=\'done\'">Sign in</button></form></body></html>')
+    page.write_text(
+        '<html><body><form><input type="password" aria-label="Password" id="p">'
+        '<button type="button" onclick="document.title=\'done\'">Sign in</button></form></body></html>'
+    )
     await driver.page.goto(page.as_uri())
     cache = ReplayCache(str(tmp_path / "c.json"))
     trace = tmp_path / "t.jsonl"
@@ -181,8 +229,9 @@ async def test_typed_credentials_never_cached_or_traced(driver, cfg, site_url, t
         a["slot"] = Answer("choice", 0.95, choice="password")
         return a
 
-    agent = Agent(driver, FakeDecisionClient(policy), FakeLLM(lambda p, s: Action("finish", answer="x")), cfg, None,
-                  cache, trace_path=trace)
+    agent = Agent(
+        driver, FakeDecisionClient(policy), FakeLLM(lambda p, s: Action("finish", answer="x")), cfg, None, cache, trace_path=trace
+    )
     res = await agent.run(Task(goal="type the password", start_url=page.as_uri(), slots={"password": secret}, max_steps=1))
     assert res.steps[0].action["kind"] == "type" and res.steps[0].action["text"] == secret
     assert secret not in trace.read_text(encoding="utf-8")
@@ -206,7 +255,9 @@ def test_prune_files_log_and_runs(tmp_path):
     _old(tr / "old.jsonl", 40)
     _old(tr / "replay_cache.json", 400)
     now = time.time()
-    (tr / "jobs.jsonl").write_text(json.dumps({"id": "a", "at": now - 40 * 86400}) + "\n" + json.dumps({"id": "b", "at": now}) + "\n")
+    (tr / "jobs.jsonl").write_text(
+        json.dumps({"id": "a", "at": now - 40 * 86400}) + "\n" + json.dumps({"id": "b", "at": now}) + "\n"
+    )
     con = sqlite3.connect(str(data / "runs.sqlite"))
     con.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, client TEXT, kind TEXT, created REAL, data TEXT)")
     con.execute("INSERT INTO runs VALUES ('o','c','task',?, '{}')", (now - 40 * 86400,))
@@ -233,8 +284,9 @@ def test_prune_zero_days_keeps_everything(tmp_path):
 
 def _cli(*args, env=None, cwd=None):
     e = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent), **(env or {})}
-    return subprocess.run([sys.executable, "-m", "dbrowser.cli", *args], capture_output=True, text=True, env=e,
-                          cwd=cwd, timeout=60)
+    return subprocess.run(
+        [sys.executable, "-m", "dbrowser.cli", *args], capture_output=True, text=True, env=e, cwd=cwd, timeout=60
+    )
 
 
 def test_cli_traces_redact_and_prune(tmp_path):

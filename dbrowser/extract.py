@@ -36,14 +36,17 @@ def _normalize(data, columns: list[str] | None) -> tuple[list[str], list[dict]]:
     return [str(c) for c in cols], [{c: "" if r.get(c) is None else str(r.get(c)) for c in cols} for r in rows]
 
 
-async def extract_rows(driver, llm: LLMBackend, instruction: str, columns: list[str] | None = None,
-                       max_chars: int = 24000) -> tuple[dict, JSONResult]:
+async def extract_rows(
+    driver, llm: LLMBackend, instruction: str, columns: list[str] | None = None, max_chars: int = 24000
+) -> tuple[dict, JSONResult]:
     obs = await driver.observe()
     text = (await driver.page_text())[:max_chars]
     prompt = EXTRACT_PROMPT.format(
         instruction=instruction,
         columns=f"COLUMNS (use exactly these): {', '.join(columns)}\n" if columns else "",
-        url=obs.url, title=obs.title, text=text,
+        url=obs.url,
+        title=obs.title,
+        text=text,
     )
     res = await llm.complete_json(prompt)
     cols, rows = _normalize(res.data, columns)

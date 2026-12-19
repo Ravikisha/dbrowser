@@ -15,8 +15,9 @@ def call(method: str, path: str, body: dict | None = None) -> dict:
     headers = {"content-type": "application/json"}
     if TOKEN:
         headers["x-db-token"] = TOKEN
-    req = urllib.request.Request(BASE + path, method=method, headers=headers,
-                                 data=json.dumps(body).encode() if body is not None else None)
+    req = urllib.request.Request(
+        BASE + path, method=method, headers=headers, data=json.dumps(body).encode() if body is not None else None
+    )
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read() or b"{}")
 

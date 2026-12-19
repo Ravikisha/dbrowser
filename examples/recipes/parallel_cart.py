@@ -1,6 +1,6 @@
 """Recipe: three agents add three different products to the cart at the same time (one task per line).
 
-    python examples/recipes/parallel_cart.py http://127.0.0.1:8080/index.html
+python examples/recipes/parallel_cart.py http://127.0.0.1:8080/index.html
 """
 
 import sys

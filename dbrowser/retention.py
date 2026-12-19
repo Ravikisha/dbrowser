@@ -48,8 +48,9 @@ def _filter_log(path: Path, cutoff: float, dry_run: bool) -> int:
     return dropped
 
 
-def prune(trace_dir: str | Path, days: float, dry_run: bool = False, data_dir: str | Path | None = None,
-          now: float | None = None) -> PruneReport:
+def prune(
+    trace_dir: str | Path, days: float, dry_run: bool = False, data_dir: str | Path | None = None, now: float | None = None
+) -> PruneReport:
     """Delete everything older than `days` days. days <= 0 does nothing."""
     rep = PruneReport(dry_run=dry_run)
     if days <= 0:

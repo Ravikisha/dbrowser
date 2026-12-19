@@ -1,8 +1,8 @@
 """Recipe: pull product names and prices from a page into a CSV.
 
-    python -m http.server 8080 --directory examples/demo-shop &
-    python -m dbrowser.cli serve &
-    python examples/recipes/extract_prices.py http://127.0.0.1:8080/index.html
+python -m http.server 8080 --directory examples/demo-shop &
+python -m dbrowser.cli serve &
+python examples/recipes/extract_prices.py http://127.0.0.1:8080/index.html
 """
 
 import sys

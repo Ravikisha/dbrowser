@@ -8,11 +8,13 @@ ignore = [
   "E501",   # long lines are fine in tables and prompts
   "B008",   # FastAPI Depends() in defaults
   "UP007",  # keep X | Y style as already used
+  "ASYNC109",  # timeout parameters on async methods are intentional
+  "ASYNC230",  # small blocking file writes in the bench harness are fine
 ]
 
 [lint.per-file-ignores]
 "tests/*" = ["B011", "B017"]
-"scripts/*" = ["E402"]
+"scripts/*" = ["E402", "ASYNC220", "ASYNC251"]
 "examples/*" = ["E402"]
 
 [format]

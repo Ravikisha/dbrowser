@@ -88,4 +88,5 @@ async def test_observe_gives_up_with_the_reason(cfg, monkeypatch):
 def _fast(real):
     async def run(aw, seconds, what):
         return await real(aw, 0.05, what)
+
     return run

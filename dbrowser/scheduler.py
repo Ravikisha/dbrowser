@@ -13,9 +13,9 @@ import json
 import threading
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
 
 import httpx
 
@@ -161,20 +161,36 @@ class Scheduler:
             changed = s.last_digest is not None and d != s.last_digest
             first = s.last_digest is None
             s.last_digest, s.last_run = d, time.time()
-            s.history = (s.history + [{"at": s.last_run, "job": job.get("id"), "status": result.get("status"),
-                                       "changed": changed, "cost_usd": (result.get("usage") or {}).get("cost_usd")}])[-20:]
+            s.history = (
+                s.history
+                + [
+                    {
+                        "at": s.last_run,
+                        "job": job.get("id"),
+                        "status": result.get("status"),
+                        "changed": changed,
+                        "cost_usd": (result.get("usage") or {}).get("cost_usd"),
+                    }
+                ]
+            )[-20:]
             self._save()
             if s.notify == "always" or (s.notify == "on_change" and (changed or first)):
                 text = summarize(s, result, changed)
-                note = {"at": time.time(), "schedule": s.id, "client": s.client, "text": text, "job": job.get("id"),
-                        "changed": changed}
+                note = {
+                    "at": time.time(),
+                    "schedule": s.id,
+                    "client": s.client,
+                    "text": text,
+                    "job": job.get("id"),
+                    "changed": changed,
+                }
                 self.notifications = (self.notifications + [note])[-200:]
                 await self.notify_fn(s, text, note)
                 if s.webhook:
                     try:
                         async with httpx.AsyncClient(timeout=10) as c:
                             await c.post(s.webhook, json={"text": text, **note})
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         pass
             return job
         finally:

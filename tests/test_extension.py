@@ -12,12 +12,10 @@ import pytest
 import uvicorn
 from playwright.async_api import async_playwright
 
-from dbrowser.actions import Action
 from dbrowser.decision import FakeDecisionClient
-from dbrowser.generative import FakeLLM
 from dbrowser.server import create_app
 
-from .fakes import heuristic_policy, with_overrides
+from .fakes import with_overrides
 
 EXT = Path(__file__).resolve().parent.parent / "extension"
 SRC = Path(__file__).resolve().parent.parent / "dbrowser" / "browser"
@@ -25,8 +23,9 @@ SRC = Path(__file__).resolve().parent.parent / "dbrowser" / "browser"
 
 def test_extension_scripts_in_sync():
     for name in ("extractor.js", "pending.js", "cursor.js"):
-        assert (EXT / name).read_text(encoding="utf-8") == (SRC / name).read_text(encoding="utf-8"), \
+        assert (EXT / name).read_text(encoding="utf-8") == (SRC / name).read_text(encoding="utf-8"), (
             f"extension/{name} differs from dbrowser/browser/{name}: run `python -m dbrowser.cli sync-extension`"
+        )
 
 
 def _free_port() -> int:
@@ -59,7 +58,9 @@ def server(cfg):
 async def ext_browser(server, tmp_path):
     async with async_playwright() as pw:
         ctx = await pw.chromium.launch_persistent_context(
-            str(tmp_path / "profile"), headless=True, channel="chromium",
+            str(tmp_path / "profile"),
+            headless=True,
+            channel="chromium",
             args=[f"--disable-extensions-except={EXT}", f"--load-extension={EXT}"],
         )
         sw = ctx.service_workers[0] if ctx.service_workers else await ctx.wait_for_event("serviceworker")
@@ -91,8 +92,11 @@ async def test_extension_end_to_end(server, ext_browser, site_url):
         assert "Hidden button" not in obs["text"] and "Shadow newsletter" in obs["text"]
         ref = int(obs["text"].split('searchbox "Search products"')[0].rsplit("[", 1)[1].split("]")[0])
 
-        r = (await c.post("/browser/act", json={"tab_id": tid, "kind": "type", "ref": ref, "text": "laptop",
-                                                "submit": True}, headers=H)).json()
+        r = (
+            await c.post(
+                "/browser/act", json={"tab_id": tid, "kind": "type", "ref": ref, "text": "laptop", "submit": True}, headers=H
+            )
+        ).json()
         assert r["ok"], r
         assert "results.html?q=laptop" in r["url"]
         assert "Laptop Pro 14" in r["text"]  # late-rendered list waited for (pending.js in MAIN world)
@@ -104,8 +108,13 @@ async def test_extension_end_to_end(server, ext_browser, site_url):
         assert any(t["id"] == tid for t in tabs)
 
         # ---- full agent task in a new extension tab
-        body = {"goal": "Search for laptop and add Laptop Pro 14 to cart", "start_url": f"{site_url}/index.html",
-                "slots": {"query": "laptop"}, "max_steps": 4, "browser": "extension"}
+        body = {
+            "goal": "Search for laptop and add Laptop Pro 14 to cart",
+            "start_url": f"{site_url}/index.html",
+            "slots": {"query": "laptop"},
+            "max_steps": 4,
+            "browser": "extension",
+        }
         jid = (await c.post("/tasks", json=body, headers=H)).json()["id"]
         for _ in range(300):
             j = (await c.get(f"/tasks/{jid}", headers=H)).json()
@@ -147,9 +156,20 @@ async def test_extension_end_to_end(server, ext_browser, site_url):
         btn = int(opened.split('button "Add to cart"')[0].rsplit("[", 1)[1].split("]")[0])
         acted = (await m.call_tool("browser_act", {"tab_id": mtid, "kind": "click", "ref": btn})).content[0].text
         assert acted.startswith("OK") and "new text: Added to cart: Phone X" in acted
-        res = (await m.call_tool("run_task", {"goal": "Search for laptop and add Laptop Pro 14 to cart",
-                                              "start_url": f"{site_url}/index.html", "values": {"query": "laptop"}}
-                                 )).content[0].text
+        res = (
+            (
+                await m.call_tool(
+                    "run_task",
+                    {
+                        "goal": "Search for laptop and add Laptop Pro 14 to cart",
+                        "start_url": f"{site_url}/index.html",
+                        "values": {"query": "laptop"},
+                    },
+                )
+            )
+            .content[0]
+            .text
+        )
         assert "decision calls" in res and "type" in res
         img = (await m.call_tool("browser_screenshot", {"tab_id": mtid})).content[0]
         assert img.type == "image" and img.mime_type == "image/jpeg"
@@ -168,8 +188,7 @@ async def test_extension_iframe_extract_workflow(server, ext_browser, site_url):
         obs = (await c.post("/browser/observe", json={"tab_id": tid}, headers=H)).json()
         assert 'searchbox "Search products"' in obs["text"]
         ref = int(obs["text"].split('searchbox "Search products"')[0].rsplit("[", 1)[1].split("]")[0])
-        r = (await c.post("/browser/act", json={"tab_id": tid, "kind": "type", "ref": ref, "text": "phone"},
-                          headers=H)).json()
+        r = (await c.post("/browser/act", json={"tab_id": tid, "kind": "type", "ref": ref, "text": "phone"}, headers=H)).json()
         assert r["ok"], r
         page = next(p for p in ext_browser.pages if p.url.endswith("frame.html"))
         frame = next(f for f in page.frames if f.url.endswith("index.html"))
@@ -181,8 +200,13 @@ async def test_extension_iframe_extract_workflow(server, ext_browser, site_url):
         assert [r["product"] for r in d["rows"]] == ["Laptop Pro 14", "Laptop Air 13"]
 
         # record in the extension, replay in the extension with zero model calls
-        body = {"goal": "Search for laptop and add Laptop Pro 14 to cart", "start_url": f"{site_url}/index.html",
-                "max_steps": 4, "browser": "extension", "show": False}
+        body = {
+            "goal": "Search for laptop and add Laptop Pro 14 to cart",
+            "start_url": f"{site_url}/index.html",
+            "max_steps": 4,
+            "browser": "extension",
+            "show": False,
+        }
         jid = (await c.post("/tasks", json=body, headers=H)).json()["id"]
         for _ in range(300):
             j = (await c.get(f"/tasks/{jid}", headers=H)).json()
@@ -190,8 +214,7 @@ async def test_extension_iframe_extract_workflow(server, ext_browser, site_url):
                 break
             await asyncio.sleep(0.2)
         wf = (await c.post(f"/tasks/{jid}/save_workflow", json={"name": "ext buy"}, headers=H)).json()
-        rid = (await c.post(f"/workflows/{wf['id']}/run", json={"browser": "extension", "show": False},
-                            headers=H)).json()["id"]
+        rid = (await c.post(f"/workflows/{wf['id']}/run", json={"browser": "extension", "show": False}, headers=H)).json()["id"]
         for _ in range(300):
             r = (await c.get(f"/tasks/{rid}", headers=H)).json()
             if r["status"] != "running":
@@ -257,7 +280,8 @@ async def test_panel_ui_runs_task_and_cursor_shows(server, ext_browser, site_url
         site = next((p for p in ext_browser.pages if p.url.startswith(site_url)), None)
         try:
             seen = site and await site.evaluate(
-                "!!document.querySelector('.__db_hl') && !!document.querySelector('.__db_hl').shadowRoot.querySelector('.cur')")
+                "!!document.querySelector('.__db_hl') && !!document.querySelector('.__db_hl').shadowRoot.querySelector('.cur')"
+            )
         except Exception:  # page navigating between agent steps
             seen = False
         if seen:
@@ -273,6 +297,7 @@ async def test_panel_ui_runs_task_and_cursor_shows(server, ext_browser, site_url
     shots_dir = os.environ.get("DB_TEST_SHOTS_DIR")
     if shots_dir:
         import shutil
+
         os.makedirs(shots_dir, exist_ok=True)
         for n in ("panel_empty.png", "panel_run.png", "page_cursor.png"):
             shutil.copy(tmp_path / n, os.path.join(shots_dir, n))
@@ -285,11 +310,18 @@ async def test_team_opens_tiled_windows_with_own_cursors(server, ext_browser, si
             if (await c.get("/health", headers=H)).json()["extension"]:
                 break
             await asyncio.sleep(0.1)
-        goal = (f"Open {site_url}/product.html?name=Laptop%20Pro%2014 and add Laptop Pro 14 to cart\n"
-                f"Open {site_url}/product.html?name=Phone%20X and add Phone X to cart")
+        goal = (
+            f"Open {site_url}/product.html?name=Laptop%20Pro%2014 and add Laptop Pro 14 to cart\n"
+            f"Open {site_url}/product.html?name=Phone%20X and add Phone X to cart"
+        )
         # one-per-line split; start urls come from navigation by the fallback; give explicit starts instead:
-        tid = (await c.post("/teams", headers=H, json={"goal": goal, "browser": "extension", "show": True, "layout": "windows",
-                                                       "mode": "auto"})).json()["id"]
+        tid = (
+            await c.post(
+                "/teams",
+                headers=H,
+                json={"goal": goal, "browser": "extension", "show": True, "layout": "windows", "mode": "auto"},
+            )
+        ).json()["id"]
         t = None
         for _ in range(400):
             t = (await c.get(f"/teams/{tid}", headers=H)).json()
@@ -316,8 +348,13 @@ async def test_selected_tabs_work_at_the_same_time(server, ext_browser, site_url
         t1 = (await c.post("/browser/open", headers=H, json={"url": f"{site_url}/index.html"})).json()["tab_id"]
         t2 = (await c.post("/browser/open", headers=H, json={"url": f"{site_url}/index.html"})).json()["tab_id"]
         goal = "Search for laptop and add Laptop Pro 14 to cart\nSearch for phone and add Phone X to cart"
-        r = (await c.post("/tasks", headers=H, json={"goal": goal, "browser": "extension", "tab_ids": [t1, t2],
-                                                     "mode": "auto", "show": True})).json()
+        r = (
+            await c.post(
+                "/tasks",
+                headers=H,
+                json={"goal": goal, "browser": "extension", "tab_ids": [t1, t2], "mode": "auto", "show": True},
+            )
+        ).json()
         assert r["kind"] == "team"
         for _ in range(400):
             t = (await c.get(f"/teams/{r['id']}", headers=H)).json()
@@ -348,10 +385,21 @@ async def test_parallel_fill_through_extension(server, ext_browser, site_url):
             if (await c.get("/health", headers=H)).json()["extension"]:
                 break
             await asyncio.sleep(0.1)
-        r = (await c.post("/tasks", headers=H, json={
-            "goal": "Create an account", "start_url": f"{site_url}/form.html", "browser": "extension", "max_steps": 1,
-            "auto_slots": False, "show": True,
-            "slots": {"first_name": "Ravi", "last_name": "K", "email": "r@example.com", "city": "Pune"}})).json()
+        r = (
+            await c.post(
+                "/tasks",
+                headers=H,
+                json={
+                    "goal": "Create an account",
+                    "start_url": f"{site_url}/form.html",
+                    "browser": "extension",
+                    "max_steps": 1,
+                    "auto_slots": False,
+                    "show": True,
+                    "slots": {"first_name": "Ravi", "last_name": "K", "email": "r@example.com", "city": "Pune"},
+                },
+            )
+        ).json()
         for _ in range(200):
             j = (await c.get(f"/tasks/{r['id']}", headers=H)).json()
             if j["status"] != "running":
@@ -376,9 +424,19 @@ async def test_tab_group_shows_run_status(server, ext_browser, site_url):
             if (await c.get("/health", headers=H)).json()["extension"]:
                 break
             await asyncio.sleep(0.1)
-        r = (await c.post("/tasks", headers=H, json={
-            "goal": "Search for laptop and add Laptop Pro 14 to cart", "start_url": f"{site_url}/index.html",
-            "browser": "extension", "max_steps": 4, "show": True})).json()
+        r = (
+            await c.post(
+                "/tasks",
+                headers=H,
+                json={
+                    "goal": "Search for laptop and add Laptop Pro 14 to cart",
+                    "start_url": f"{site_url}/index.html",
+                    "browser": "extension",
+                    "max_steps": 4,
+                    "show": True,
+                },
+            )
+        ).json()
         seen_running = False
         for _ in range(300):
             gs = await _groups(sw)
@@ -389,14 +447,18 @@ async def test_tab_group_shows_run_status(server, ext_browser, site_url):
                 break
             await asyncio.sleep(0.15)
         assert seen_running
-        expect = {"finished": ("✓", "green"), "success": ("✓", "green"), "max_steps": ("…", "orange"),
-                  "error": ("✕", "red")}[j["status"]]
+        expect = {"finished": ("✓", "green"), "success": ("✓", "green"), "max_steps": ("…", "orange"), "error": ("✕", "red")}[
+            j["status"]
+        ]
         for _ in range(40):
             gs = await _groups(sw)
             if any(g["title"].startswith(expect[0] + " Search for laptop") for g in gs):
                 break
             await asyncio.sleep(0.1)
-        assert any(g["title"].startswith(expect[0] + " Search for laptop") and g["color"] == expect[1] for g in gs), (j["status"], gs)
+        assert any(g["title"].startswith(expect[0] + " Search for laptop") and g["color"] == expect[1] for g in gs), (
+            j["status"],
+            gs,
+        )
 
 
 async def test_team_group_turns_green_only_when_all_done(server, ext_browser, site_url):
@@ -407,8 +469,10 @@ async def test_team_group_turns_green_only_when_all_done(server, ext_browser, si
             if (await c.get("/health", headers=H)).json()["extension"]:
                 break
             await asyncio.sleep(0.1)
-        goal = (f"Open {site_url}/product.html?name=Laptop%20Pro%2014 and add Laptop Pro 14 to cart\n"
-                f"Open {site_url}/product.html?name=Phone%20X and add Phone X to cart")
+        goal = (
+            f"Open {site_url}/product.html?name=Laptop%20Pro%2014 and add Laptop Pro 14 to cart\n"
+            f"Open {site_url}/product.html?name=Phone%20X and add Phone X to cart"
+        )
         tid = (await c.post("/teams", headers=H, json={"goal": goal, "browser": "extension", "mode": "auto"})).json()["id"]
         statuses = set()
         for _ in range(400):
@@ -444,11 +508,18 @@ async def test_coordinate_click_and_team_tabs_close(server, ext_browser, site_ur
         assert r["ok"], r
         assert "Added to cart: Phone X" in await page.inner_text("body")
 
-        goal = (f"Open {site_url}/product.html?name=Laptop%20Pro%2014 and add Laptop Pro 14 to cart\n"
-                f"Open {site_url}/product.html?name=Phone%20X and add Phone X to cart")
+        goal = (
+            f"Open {site_url}/product.html?name=Laptop%20Pro%2014 and add Laptop Pro 14 to cart\n"
+            f"Open {site_url}/product.html?name=Phone%20X and add Phone X to cart"
+        )
         before = len(ext_browser.pages)
-        t = (await c.post("/tasks", headers=H, json={"goal": goal, "browser": "extension", "agents": "many",
-                                                     "mode": "auto", "close_when_done": True})).json()
+        t = (
+            await c.post(
+                "/tasks",
+                headers=H,
+                json={"goal": goal, "browser": "extension", "agents": "many", "mode": "auto", "close_when_done": True},
+            )
+        ).json()
         team = None
         for _ in range(400):
             team = (await c.get(f"/teams/{t['id']}", headers=H)).json()

@@ -1,4 +1,4 @@
-﻿"""Packaging: version sync, CLI entry point, release notes script, bundled extension."""
+"""Packaging: version sync, CLI entry point, release notes script, bundled extension."""
 
 import importlib.util
 import json
@@ -117,6 +117,7 @@ def test_release_notes_cli(tmp_path, capsys):
     assert rn.main([]) == 2
     f.write_text("# nothing\n", encoding="utf-8")
     assert rn.main(["v1.0.0", str(f)]) == 1
+
 
 def test_dockerfile_is_sane():
     d = (ROOT / "Dockerfile").read_text(encoding="utf-8")

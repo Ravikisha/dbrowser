@@ -50,7 +50,7 @@ async def bounded(aw, seconds: float, what: str):
     """Await with a deadline and a message that says what hung (page.evaluate has no timeout of its own)."""
     try:
         return await asyncio.wait_for(aw, seconds)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         raise ActionError(f"{what} did not finish within {seconds:g}s (page busy, hung script or a blocking dialog)") from None
 
 
@@ -77,8 +77,11 @@ class PageDriver:
     async def settle(self) -> None:
         try:
             await self.page.wait_for_load_state("domcontentloaded", timeout=self.cfg.settle_cap_ms * 3)
-            await bounded(self.page.evaluate(_SETTLE_JS, [self.cfg.settle_quiet_ms, self.cfg.settle_cap_ms]),
-                          self.cfg.settle_cap_ms / 1000 * 3 + 5, "waiting for the page to settle")
+            await bounded(
+                self.page.evaluate(_SETTLE_JS, [self.cfg.settle_quiet_ms, self.cfg.settle_cap_ms]),
+                self.cfg.settle_cap_ms / 1000 * 3 + 5,
+                "waiting for the page to settle",
+            )
         except Exception:
             # Navigation mid-evaluate destroys the context; one more short wait is enough.
             try:
@@ -92,7 +95,7 @@ class PageDriver:
             try:
                 raw = await bounded(self.page.evaluate(_EXTRACTOR), 20, "reading the page")
                 return Observation.from_raw(raw)
-            except Exception as e:  # noqa: BLE001 - navigation mid-read, hung page...
+            except Exception as e:
                 last = e
                 await self.settle()
         raise ActionError(f"could not extract page state: {last}")
@@ -120,10 +123,22 @@ class PageDriver:
         try:
             await bounded(self.page.evaluate(CURSOR_JS), 10, "drawing the cursor")
             n = int(cid[1:]) if cid and cid[1:].isdigit() else 0
-            pos = await bounded(self.page.evaluate("o => window.__dbCursor(o)", {
-                "ref": ref, "label": label, "kind": kind, "travel_ms": ms, "cid": cid or "main",
-                "from": None if cid else self._cursor_pos,
-                "color": CURSOR_COLORS[(id(self.page) + n) % len(CURSOR_COLORS)]}), 10 + ms / 1000, "moving the cursor")
+            pos = await bounded(
+                self.page.evaluate(
+                    "o => window.__dbCursor(o)",
+                    {
+                        "ref": ref,
+                        "label": label,
+                        "kind": kind,
+                        "travel_ms": ms,
+                        "cid": cid or "main",
+                        "from": None if cid else self._cursor_pos,
+                        "color": CURSOR_COLORS[(id(self.page) + n) % len(CURSOR_COLORS)],
+                    },
+                ),
+                10 + ms / 1000,
+                "moving the cursor",
+            )
             if not cid:
                 self._cursor_pos = pos
         except Exception:
@@ -165,7 +180,7 @@ class PageDriver:
             await loc.select_option(label=option, timeout=5000)
         except Exception:
             labels = await loc.evaluate("el => Array.from(el.options).map(o => o.text.trim())")
-            match = next((l for l in labels if option.strip().lower() in l.lower()), None)
+            match = next((lb for lb in labels if option.strip().lower() in lb.lower()), None)
             if match is None:
                 await loc.select_option(value=option, timeout=5000)
             else:

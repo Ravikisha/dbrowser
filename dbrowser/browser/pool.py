@@ -8,8 +8,8 @@ logins between runs; each task gets its own tab in it. Log in once by hand in th
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from playwright.async_api import Browser, BrowserContext, Page, Playwright, async_playwright
 
@@ -49,16 +49,17 @@ class BrowserPool:
         if self._persistent:
             return await self._persistent.new_page()
         if self._manual is None:
-            self._manual = await self._browser.new_context(
-                viewport={"width": self.cfg.viewport_w, "height": self.cfg.viewport_h})
+            self._manual = await self._browser.new_context(viewport={"width": self.cfg.viewport_w, "height": self.cfg.viewport_h})
             await self._manual.add_init_script(PENDING_JS)
         return await self._manual.new_page()
 
-    async def start(self) -> "BrowserPool":
+    async def start(self) -> BrowserPool:
         self._pw = await async_playwright().start()
         if self.cfg.profile_dir:
             self._persistent = await self._pw.chromium.launch_persistent_context(
-                self.cfg.profile_dir, headless=self.cfg.headless, args=CHROME_ARGS,
+                self.cfg.profile_dir,
+                headless=self.cfg.headless,
+                args=CHROME_ARGS,
                 viewport={"width": self.cfg.viewport_w, "height": self.cfg.viewport_h},
             )
             await self._persistent.add_init_script(PENDING_JS)
@@ -78,7 +79,7 @@ class BrowserPool:
             await self._pw.stop()
         self._browser = self._persistent = self._pw = None
 
-    async def __aenter__(self) -> "BrowserPool":
+    async def __aenter__(self) -> BrowserPool:
         return await self.start()
 
     async def __aexit__(self, *exc) -> None:
