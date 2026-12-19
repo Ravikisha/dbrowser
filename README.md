@@ -55,6 +55,17 @@ cp .env.example .env                 # put your key in GEMINI_API_KEY
 dbrowser doctor                      # checks the key, Chromium and the extension, and tells you what is missing
 ```
 
+Prefer not to clone? Install the wheel from the latest [release](https://github.com/Ravikisha/dbrowser/releases/latest) or run the
+container:
+
+```bash
+pip install https://github.com/Ravikisha/dbrowser/releases/download/v0.3.1/dbrowser-0.3.1-py3-none-any.whl
+python -m playwright install chromium
+
+# or, in Docker (the container listens on 0.0.0.0, so DB_API_TOKEN is required):
+docker run --rm -p 127.0.0.1:8000:8000 -e DB_API_TOKEN=pick-a-long-secret -e GEMINI_API_KEY=your-key ghcr.io/ravikisha/dbrowser:0.3.1
+```
+
 Point it at the little demo shop that ships in the repo:
 
 ```bash
@@ -338,7 +349,8 @@ CI runs lint, the tests on Linux, Windows and macOS, the extension tests under x
 - [ ] A published run on a standard web-agent benchmark (WebVoyager or a WebArena subset)
 - [ ] Fix the element-id re-pointing gap by sending the expected role and name with every click
 - [ ] Computer Use fallback for canvas-heavy pages
-- [ ] PyPI package and a published Docker image (workflows are ready, the accounts are not)
+- [x] Docker image on GitHub Container Registry and wheels on every release
+- [ ] PyPI package (the publish workflow is ready, the PyPI account is not)
 - [ ] Chrome Web Store listing
 
 ## Research notes
