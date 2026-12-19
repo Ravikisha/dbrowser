@@ -221,7 +221,7 @@ def main() -> None:
         from pathlib import Path
 
         root = Path(__file__).resolve().parent
-        for name in ("extractor.js", "pending.js", "cursor.js"):
+        for name in ("identity.js", "extractor.js", "pending.js", "cursor.js"):
             shutil.copyfile(root / "browser" / name, root.parent / "extension" / name)  # source checkout only
         print("extension scripts synced")
     elif args.cmd == "bench":
