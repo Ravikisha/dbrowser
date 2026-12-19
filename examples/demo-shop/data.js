@@ -7,4 +7,4 @@ window.PRODUCTS=[
  {id:"mech-keyboard",name:"Mechanical Keyboard",price:89,emoji:"⌨️",bg:"#eceff4",blurb:"Hot-swappable switches."}
 ];
 window.cart=()=>JSON.parse(localStorage.getItem("cart")||"[]");
-window.shell=(active)=>{document.getElementById("hdr").innerHTML=`<div class="bar"><a class="logo" href="index.html">relax<b>shop</b></a><nav><a href="index.html">Home</a><a href="cart.html">Cart (${cart().length})</a></nav></div>`};
+window.shell=(active)=>{document.getElementById("hdr").innerHTML=`<div class="bar"><a class="logo" href="index.html">relax<b>shop</b></a><nav><a href="index.html">Home</a><a href="signup.html">Newsletter</a><a href="cart.html">Cart (${cart().length})</a></nav></div>`};

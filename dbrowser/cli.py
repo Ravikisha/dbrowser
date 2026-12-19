@@ -117,6 +117,7 @@ def main() -> None:
     bn.add_argument("--variants", default="full,none,llm_only")
     bn.add_argument("--repeat", type=int, default=1)
     bn.add_argument("--out", default="bench_results.csv")
+    bn.add_argument("--site", default=None, help="folder to serve as {site} (default: tests/site), e.g. examples/demo-shop")
     sub.add_parser("package-extension", help="zip extension/ into dist/ for the Chrome Web Store")
     ca = sub.add_parser("client", help="manage clients offline: client add NAME | client list")
     ca.add_argument("action", choices=["add", "list"])
@@ -163,7 +164,7 @@ def main() -> None:
     elif args.cmd == "bench":
         from .bench import main as bench_main
 
-        bench_main(args.tasks, args.variants, args.repeat, args.out)
+        bench_main(args.tasks, args.variants, args.repeat, args.out, args.site)
     elif args.cmd == "package-extension":
         print(package_extension())
     elif args.cmd == "client":

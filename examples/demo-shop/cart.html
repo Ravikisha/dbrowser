@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cart - relaxshop</title><link rel="stylesheet" href="style.css"></head><body>
 <header id="hdr"></header>
-<main><h1>Your cart</h1><div id="c"></div></main>
+<main><h1>Your cart</h1><div id="c"></div><p style="margin-top:20px"><a class="btn" href="checkout.html">Checkout</a></p></main>
 <script src="data.js"></script><script>shell();const c=cart();document.getElementById("c").innerHTML=c.length?`<table><tr><th>Item</th><th>Qty</th><th>Price</th></tr>${c.map(i=>`<tr><td>${i.name}</td><td>${i.qty}</td><td>$${i.price*i.qty}</td></tr>`).join("")}<tr><td><b>Total</b></td><td></td><td><b>$${c.reduce((s,i)=>s+i.price*i.qty,0)}</b></td></tr></table>`:'<p class="sub">Your cart is empty.</p>'</script>
 </body></html>

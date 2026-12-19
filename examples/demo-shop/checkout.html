@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Checkout - relaxshop</title><link rel="stylesheet" href="style.css"></head><body>
+<header id="hdr"></header>
+<main style="max-width:520px">
+  <h1>Checkout</h1><p class="sub">Fake form, nothing is sent anywhere.</p>
+  <form id="f" style="display:grid;gap:14px">
+    <label>First name<br><input type="text" id="first_name" name="first_name" style="width:100%;font:inherit;padding:12px;border:1px solid #e6e7ee;border-radius:10px"></label>
+    <label>Email<br><input type="email" id="email" name="email" style="width:100%;font:inherit;padding:12px;border:1px solid #e6e7ee;border-radius:10px"></label>
+    <label>City<br><input type="text" id="city" name="city" style="width:100%;font:inherit;padding:12px;border:1px solid #e6e7ee;border-radius:10px"></label>
+    <button type="submit" id="place">Place order</button>
+  </form>
+  <div id="done"></div>
+</main>
+<script src="data.js"></script><script>shell();
+document.getElementById("f").onsubmit=e=>{e.preventDefault();const v=n=>document.getElementById(n).value.trim();
+document.getElementById("done").innerHTML=`<div class="toast">Thanks ${v("first_name")}! Order confirmed for ${v("city")}. Receipt sent to ${v("email")}.</div>`};</script>
+</body></html>

@@ -4,7 +4,8 @@
 
 Task file: one JSON object per line
     {"id", "goal", "start_url", "slots"?, "max_steps"?, "success_url_contains"?, "success_text_contains"?}
-"{site}" in start_url is replaced by a local server for tests/site (started automatically).
+"{site}" in start_url is replaced by a local server for tests/site, or for the folder given with --site
+(for example examples/demo-shop). The server is started automatically.
 Each run uses the built-in headless browser, a fresh replay cache (so caching never inflates results unless the
 variant asks for it) and records success, steps, model calls, tokens, cost and wall time.
 """
@@ -43,8 +44,8 @@ VARIANTS: dict[str, dict] = {
 }
 
 
-def _serve_site() -> tuple[str, http.server.ThreadingHTTPServer]:
-    site = Path(__file__).resolve().parent.parent / "tests" / "site"
+def _serve_site(site_dir: str | None = None) -> tuple[str, http.server.ThreadingHTTPServer]:
+    site = Path(site_dir) if site_dir else Path(__file__).resolve().parent.parent / "tests" / "site"
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a):
@@ -56,11 +57,11 @@ def _serve_site() -> tuple[str, http.server.ThreadingHTTPServer]:
 
 
 async def run_bench(task_file: str, variants: list[str], repeat: int = 1, out: str = "bench_results.csv",
-                    decision=None, llm=None, cfg: Config | None = None) -> list[dict]:
+                    decision=None, llm=None, cfg: Config | None = None, site_dir: str | None = None) -> list[dict]:
     base_cfg = cfg or Config()
     base_cfg.show_actions = False
     tasks = [json.loads(l) for l in Path(task_file).read_text(encoding="utf-8").splitlines() if l.strip()]
-    site, srv = _serve_site()
+    site, srv = _serve_site(site_dir)
     decision = decision or GeminiDecisionClient(base_cfg)
     llm = llm or GeminiLLM(base_cfg)
     rows: list[dict] = []
@@ -132,7 +133,7 @@ def summarize(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def main(task_file: str, variants: str, repeat: int, out: str) -> None:
+def main(task_file: str, variants: str, repeat: int, out: str, site_dir: str | None = None) -> None:
     import sys
 
     if sys.platform == "win32":
@@ -141,5 +142,5 @@ def main(task_file: str, variants: str, repeat: int, out: str) -> None:
     unknown = [v for v in vs if v not in VARIANTS]
     if unknown:
         raise SystemExit(f"unknown variants {unknown}; choose from {sorted(VARIANTS)}")
-    rows = asyncio.run(run_bench(task_file, vs, repeat, out))
+    rows = asyncio.run(run_bench(task_file, vs, repeat, out, site_dir=site_dir))
     print("\n" + summarize(rows) + f"\n\nrows written to {out}")
