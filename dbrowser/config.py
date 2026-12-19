@@ -132,6 +132,10 @@ class Config:
     data_dir: str = field(default_factory=lambda: os.environ.get("DB_DATA_DIR", "data"))  # clients, workflows, schedules
     approval_timeout_s: float = field(default_factory=lambda: _f("DB_APPROVAL_TIMEOUT_S", 600))
     trace_dir: str = field(default_factory=lambda: os.environ.get("DB_TRACE_DIR", "traces"))
+    # Mask secrets / personal data in traces, the job log and stored runs (DB_REDACT=0 turns it off).
+    redact: bool = field(default_factory=lambda: os.environ.get("DB_REDACT", "1").strip().lower() not in ("0", "false", "no", "off"))
+    # Delete traces / job log entries / stored runs older than this many days at startup (0 = keep forever).
+    trace_retention_days: float = field(default_factory=lambda: _f("DB_TRACE_RETENTION_DAYS", 0))
     prices: Prices | None = None
 
     def __post_init__(self) -> None:

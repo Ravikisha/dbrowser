@@ -24,6 +24,7 @@ from .decision import DecisionBackend, DecisionResponse, Question, image_block, 
 from .generative import LLMBackend, extract_slots
 from .ledger import CallRecord, Ledger
 from .observe import Element, Observation, diff
+from .redact import looks_secret_field, redact_step, secret_slot_values
 from .rank import dedupe, relevant_lines, split_by_score, top_k
 from .rules import APPROVAL_TEXT, RISK_KINDS, SiteRules, host_of, looks_like_captcha
 
@@ -418,8 +419,10 @@ class Agent:
             try:
                 await self._execute(action)
                 # Never cache steps that needed approval: replay must not bypass the human.
-                if self.cache is not None and action.source in ("decision", "llm") and risk is None:
-                    self.cache.put(task.goal, obs, action, prev_sig)
+                if self.cache is not None and action.source in ("decision", "llm") and risk is None \
+                        and not (action.kind == "type" and el is not None
+                                 and (el.input_type == "password" or looks_secret_field(el.name, el.placeholder, el.ctx))):
+                    self.cache.put(task.goal, obs, action, prev_sig)  # typed credentials are never cached
                 self.history.append(f"{i}: {action.describe(label)}")
                 consecutive_errors = 0
                 prev_sig = action_sig(action, obs)
@@ -715,8 +718,11 @@ class Agent:
         if not self.trace_path:
             return
         self.trace_path.parent.mkdir(parents=True, exist_ok=True)
+        rec = {"task_id": task.id, "client": task.client, "goal": task.goal, **log.__dict__}
+        if self.cfg.redact:  # keys, emails, card numbers, typed passwords never reach the disk
+            rec = redact_step(rec, secrets=secret_slot_values(task.slots))
         with self.trace_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"task_id": task.id, "client": task.client, "goal": task.goal, **log.__dict__}) + "\n")
+            f.write(json.dumps(rec) + "\n")
 
 
 async def execute_action(d, a: Action) -> None:
