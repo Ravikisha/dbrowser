@@ -1,4 +1,4 @@
-﻿name: Publish to PyPI
+name: Publish to PyPI
 
 # Manual only. Nothing here runs on push or on tags. Set up PyPI trusted publishing first (docs/releasing.md).
 on:
@@ -37,7 +37,7 @@ jobs:
     permissions:
       id-token: write   # trusted publishing (OIDC), no API token is stored anywhere
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
