@@ -1,4 +1,4 @@
-﻿name: Publish to PyPI
+name: Publish to PyPI
 
 # Manual only. Nothing here runs on push or on tags. Set up PyPI trusted publishing first (docs/releasing.md).
 on:
@@ -16,7 +16,7 @@ jobs:
     if: inputs.confirm == 'publish'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v5
