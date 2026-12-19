@@ -216,3 +216,15 @@ def test_retention_runs_at_startup(cfg):
     with TestClient(create_app(cfg, FakeDecisionClient(heuristic_policy), fake_llm(), scheduler_tick_s=60)):
         pass
     assert os.path.exists(old)  # default 0 = keep forever
+
+
+# ---------------------------------------------------------------- extension surface
+def test_manifest_exposes_nothing_to_web_pages():
+    from pathlib import Path
+
+    m = json.loads((Path(__file__).resolve().parent.parent / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    assert "externally_connectable" not in m and "web_accessible_resources" not in m  # pages cannot reach it
+    assert set(m["permissions"]) == {"tabs", "scripting", "storage", "tabGroups", "alarms", "sidePanel", "notifications"}
+    assert not {"cookies", "debugger", "webRequest", "history", "downloads", "nativeMessaging"} & set(m["permissions"])
+    assert m["host_permissions"] == ["<all_urls>"]
+    assert [c["js"] for c in m["content_scripts"]] == [["pending.js"]]  # the only script injected into every page
