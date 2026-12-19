@@ -1,10 +1,13 @@
+﻿# Start with: docker compose up --build
+# Needs a .env next to this file (copy .env.example) with GEMINI_API_KEY and DB_API_TOKEN.
+# The port is published on 127.0.0.1 only. To expose it, change it deliberately and put TLS in front.
 services:
   dbrowser:
     build: .
     image: dbrowser:latest
-    ports: ["8000:8000"]
-    env_file: .env          # GEMINI_API_KEY=...  DB_API_TOKEN=<admin token, required when exposed>
-    volumes: ["dbrowser-data:/data"]
+    ports: ["127.0.0.1:8000:8000"]
+    env_file: .env          # GEMINI_API_KEY=...  DB_API_TOKEN=<admin token, REQUIRED: the container binds 0.0.0.0>
+    volumes: ["dbrowser-data:/data"]   # state, traces and the replay cache
     restart: unless-stopped
 volumes:
   dbrowser-data:
