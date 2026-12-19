@@ -28,7 +28,7 @@ from .browser import BrowserPool, PageDriver
 from .cache import ReplayCache
 from .config import Config
 from .decision import create_backend
-from .generative import GeminiLLM
+from .generative import make_llm
 from .ledger import Ledger
 
 OPTS = [
@@ -81,7 +81,9 @@ async def run_bench(
     tasks = [json.loads(ln) for ln in Path(task_file).read_text(encoding="utf-8").splitlines() if ln.strip()]  # noqa: ASYNC240
     site, srv = _serve_site(site_dir)
     decision = decision or create_backend(base_cfg)
-    llm = llm or GeminiLLM(base_cfg)
+    llm = llm or make_llm(base_cfg)
+    if llm is None:
+        raise RuntimeError("bench needs a generative model: set GEMINI_API_KEY, or DB_LLM_BACKEND=openai with DB_LLM_BASE_URL")
     rows: list[dict] = []
     try:
         async with BrowserPool(base_cfg, 1) as pool:

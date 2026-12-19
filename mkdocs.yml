@@ -17,6 +17,7 @@ nav:
   - Home: index.md
   - Guides:
       - Pluggable decision models: pluggable-decision.md
+      - Pluggable LLM backends: pluggable-llm.md
       - Doctor: doctor.md
       - Finish verification: finish-verification.md
       - Docker: docker.md

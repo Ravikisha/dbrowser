@@ -80,7 +80,13 @@ class Config:
     )
     decision_backend: str = field(default_factory=lambda: os.environ.get("DB_DECISION_BACKEND", "gemini"))
     decision_model: str = field(default_factory=lambda: os.environ.get("DB_DECISION_MODEL", "gemini-decision-1"))
+    # Fallback/generative model: backend name (gemini, openai, or a registered one) and the model it should use.
+    llm_backend: str = field(default_factory=lambda: os.environ.get("DB_LLM_BACKEND", "gemini"))
     llm_model: str = field(default_factory=lambda: os.environ.get("DB_LLM_MODEL", "gemini-3.5-flash-lite"))
+    # OpenAI-compatible backend: base URL, key (may be empty for local servers), request timeout in seconds.
+    llm_base_url: str = field(default_factory=lambda: os.environ.get("DB_LLM_BASE_URL", "https://api.openai.com/v1"))
+    llm_api_key: str = field(default_factory=lambda: os.environ.get("DB_LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or "")
+    llm_timeout_s: float = field(default_factory=lambda: _f("DB_LLM_TIMEOUT", 120))
 
     # Gating thresholds (tune from calibration data).
     tau_target: float = field(default_factory=lambda: _f("DB_TAU_TARGET", 0.80))
@@ -146,5 +152,15 @@ class Config:
 
     def __post_init__(self) -> None:
         if self.prices is None:
-            llm = LLM_PRICES.get(self.llm_model, LLM_PRICES["gemini-3.8-flash"])
-            self.prices = Prices(0.10, *llm)
+            self.prices = Prices(0.10, *self._llm_prices())
+
+    def _llm_prices(self) -> tuple[float, float, float]:
+        """(input, cached input, output) USD per 1M tokens for the fallback model.
+        DB_LLM_PRICE_IN / DB_LLM_PRICE_OUT override; other backends default to 0 (cost shows $0, never a wrong number)."""
+        p_in, p_out = os.environ.get("DB_LLM_PRICE_IN"), os.environ.get("DB_LLM_PRICE_OUT")
+        if p_in is not None or p_out is not None:
+            i, o = _f("DB_LLM_PRICE_IN", 0.0), _f("DB_LLM_PRICE_OUT", 0.0)
+            return (i, _f("DB_LLM_PRICE_CACHED", i), o)
+        if (self.llm_backend or "gemini").strip().lower() != "gemini":
+            return (0.0, 0.0, 0.0)
+        return LLM_PRICES.get(self.llm_model, LLM_PRICES["gemini-3.8-flash"])
