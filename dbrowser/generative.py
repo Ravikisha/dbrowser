@@ -114,8 +114,24 @@ Do not include sites, URLs or verbs as values. Return {} if the task needs nothi
 TASK: """
 
 
+# Worked examples help small models a lot (measured on a local 3B model: 1 of 4 goals right without them, 4 of 4 with).
+# Used by backends that set `slot_prompt`; the default prompt above is left as it is for Gemini.
+SLOT_PROMPT_FEWSHOT = """Extract the literal values the user wants entered into web forms or search boxes for this task:
+search terms, product names, names, addresses, cities, PIN/ZIP codes, dates, quantities, emails, messages.
+Return ONLY a JSON object mapping short snake_case keys to string values. Do not include sites, URLs or verbs as values.
+Return {} only if the task needs nothing typed.
+Examples:
+TASK: Search for usb c hub and add the cheapest one to the cart
+{"query": "usb c hub"}
+TASK: Sign up with first name Grace, email grace@example.com, city Boston
+{"first_name": "Grace", "email": "grace@example.com", "city": "Boston"}
+TASK: Open the about page
+{}
+TASK: """
+
+
 async def extract_slots(llm: LLMBackend, goal: str) -> tuple[dict[str, str], JSONResult]:
-    res = await llm.complete_json(SLOT_PROMPT + goal)
+    res = await llm.complete_json(getattr(llm, "slot_prompt", SLOT_PROMPT) + goal)
     data = res.data if isinstance(res.data, dict) else {}
     slots = {str(k)[:40]: str(v)[:300] for k, v in data.items() if isinstance(v, (str, int, float)) and str(v).strip()}
     return slots, res

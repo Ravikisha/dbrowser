@@ -87,6 +87,8 @@ class Config:
     llm_base_url: str = field(default_factory=lambda: os.environ.get("DB_LLM_BASE_URL", "https://api.openai.com/v1"))
     llm_api_key: str = field(default_factory=lambda: os.environ.get("DB_LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or "")
     llm_timeout_s: float = field(default_factory=lambda: _f("DB_LLM_TIMEOUT", 120))
+    # Sampling temperature for the openai backend. 0 keeps JSON extraction and action choice as repeatable as the server allows.
+    llm_temperature: float = field(default_factory=lambda: _f("DB_LLM_TEMPERATURE", 0.0))
 
     # Gating thresholds (tune from calibration data).
     tau_target: float = field(default_factory=lambda: _f("DB_TAU_TARGET", 0.80))

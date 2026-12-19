@@ -21,6 +21,7 @@ An unknown name fails fast and lists what is available. `DB_LLM_MODEL` names the
 | `DB_LLM_BASE_URL` | openai backend: API root, without `/chat/completions` | `https://api.openai.com/v1` |
 | `DB_LLM_API_KEY` | openai backend: bearer key. Falls back to `OPENAI_API_KEY`. May be empty for local servers | empty |
 | `DB_LLM_TIMEOUT` | openai backend: request timeout in seconds | `120` |
+| `DB_LLM_TEMPERATURE` | openai backend: sampling temperature (0 keeps extraction and action choice repeatable) | `0` |
 | `DB_LLM_PRICE_IN`, `DB_LLM_PRICE_OUT` | USD per 1M input / output tokens for the cost ledger (`DB_LLM_PRICE_CACHED` for cached input, default = input price) | gemini list price for Gemini, `0` for every other backend |
 
 Cost is `$0` for non-Gemini backends unless you set the prices, so a local or unknown model never shows a made-up number.
@@ -124,3 +125,22 @@ mine = "my_package:make_llm"       # make_llm(cfg) -> backend
 ```
 
 Then `DB_LLM_BACKEND=mine` works once the package is installed, with no import in your code.
+
+## Tested against a real server
+
+The test suite uses a fake OpenAI-compatible server. On top of that, the backend was run once, by hand, against a real Ollama server on a
+laptop CPU (8 cores, no GPU) with `qwen2.5:3b`, a 1.9 GB model. What that showed:
+
+| What was tried | Result |
+|---|---|
+| Pull form values out of a sentence (`complete_json`), 4 goals | 4 of 4 right with the built-in worked examples, after 1 of 4 without them |
+| The model chooses every click and type through tool calling (3 shop tasks) | 2 finished, 1 stopped to ask the user; about 2 minutes per task; cost $0 |
+| Heuristic scorer picks the clicks, local model only extracts the values (2 form tasks) | values extracted correctly both times, but both runs ended asking the user, because neither the scorer nor the small model recognised the confirmation page as "done" |
+
+Two things came out of it. The default prompt for extracting form values was written for large models and a 3B model usually answered `{}`,
+so this backend now sends a version with three worked examples (the default Gemini prompt is unchanged), and requests use
+`temperature` 0 (`DB_LLM_TEMPERATURE`) so extraction is repeatable. And a small local model works as the action chooser, but slowly and
+unreliably: it often asks the user a question instead of finishing. Use a 7B or larger model, or a GPU, for anything you care about.
+
+This is one model, one machine and a handful of tasks on an easy site. It shows the backend talks to a real server and a small local model
+can drive a browser. It says nothing about OpenAI, OpenRouter, LM Studio, vLLM or llama.cpp, which have not been tried.

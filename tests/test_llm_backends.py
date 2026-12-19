@@ -385,3 +385,28 @@ async def test_e2e_heuristic_decision_with_openai_llm(driver, ocfg, fake, site_u
     assert any(r["path"] == "/v1/chat/completions" for r in fake.requests)
     assert FAKE_KEY not in json.dumps(res.to_dict())
     await llm.aclose()
+
+
+async def test_slot_prompt_is_backend_specific():
+    """The default prompt is untouched; the openai backend sends worked examples (small models need them)."""
+    from dbrowser.generative import SLOT_PROMPT, SLOT_PROMPT_FEWSHOT, extract_slots
+
+    seen = []
+
+    class Plain:
+        async def complete_json(self, prompt):
+            seen.append(prompt)
+            return type(
+                "R", (), {"data": {"query": "x"}, "input_tokens": 1, "output_tokens": 1, "cached_tokens": 0, "latency_ms": 1}
+            )()
+
+    class Shot(Plain):
+        slot_prompt = SLOT_PROMPT_FEWSHOT
+
+    await extract_slots(Plain(), "search for x")
+    await extract_slots(Shot(), "search for x")
+    assert seen[0] == SLOT_PROMPT + "search for x"
+    assert seen[1] == SLOT_PROMPT_FEWSHOT + "search for x" and "Examples:" in seen[1]
+    from dbrowser.llm_openai import OpenAILLM
+
+    assert OpenAILLM.slot_prompt is SLOT_PROMPT_FEWSHOT

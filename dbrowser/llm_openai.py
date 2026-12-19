@@ -20,7 +20,7 @@ import httpx
 
 from .actions import Action
 from .config import Config
-from .generative import SYSTEM, TOOLS, JSONResult, LLMResult, call_to_action
+from .generative import SLOT_PROMPT_FEWSHOT, SYSTEM, TOOLS, JSONResult, LLMResult, call_to_action
 
 JSON_SYSTEM = "Reply with a single valid JSON value and nothing else (no prose, no code fences)."
 MAX_RETRY_AFTER_S = 20.0
@@ -73,6 +73,7 @@ def _text_to_call(text: str) -> tuple[str, dict] | None:
 
 class OpenAILLM:
     capabilities = frozenset({"json", "tools", "vision"})  # no "computer_use"
+    slot_prompt = SLOT_PROMPT_FEWSHOT  # small and local models need worked examples to extract form values
 
     def __init__(self, cfg: Config, client: httpx.AsyncClient | None = None):
         self.cfg = cfg
@@ -174,6 +175,7 @@ class OpenAILLM:
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}],
             "tools": openai_tools(),
             "tool_choice": self._tool_choice,
+            "temperature": self.cfg.llm_temperature,
         }
 
     async def next_action(self, prompt: str, screenshot: bytes | None = None) -> LLMResult:
@@ -205,6 +207,7 @@ class OpenAILLM:
         body: dict = {
             "model": self.model,
             "messages": [{"role": "system", "content": JSON_SYSTEM}, {"role": "user", "content": prompt}],
+            "temperature": self.cfg.llm_temperature,
         }
         if self._json_mode:
             body["response_format"] = {"type": "json_object"}

@@ -164,8 +164,9 @@ dbrowser run "..." https://example.com
 ```
 
 It also works with OpenAI, OpenRouter, Together, Groq, LM Studio, llama.cpp and vLLM. Cost shows as $0 unless you set `DB_LLM_PRICE_IN`
-and `DB_LLM_PRICE_OUT`. Small local models are much weaker than a hosted model at the action-choosing fallback, and this has only been
-tested against a fake server, not against the real services above. Details and a custom-backend example are in
+and `DB_LLM_PRICE_OUT`. Small local models are much weaker than a hosted model at the action-choosing fallback. It has been run
+against a real Ollama server with a 3B model (it works, slowly and unreliably, see the docs) and against a fake server in the tests, but
+not against OpenAI, OpenRouter, LM Studio, vLLM or llama.cpp. Details and a custom-backend example are in
 [docs/pluggable-llm.md](docs/pluggable-llm.md).
 
 ## How a run knows it is really done
@@ -366,7 +367,7 @@ CI runs lint, the tests on Linux, Windows and macOS, the extension tests under x
 
 - [x] A pluggable decision interface, so any small model can play the Decision 1 role
 - [x] A real `dbrowser` command, `doctor`, Docker image and release automation
-- [x] A pluggable fallback model (OpenAI-compatible and local models). Not yet tested against real servers
+- [x] A pluggable fallback model (OpenAI-compatible and local models). Tried on Ollama only; other servers untested
 - [ ] A published run on a standard web-agent benchmark (WebVoyager or a WebArena subset)
 - [ ] Fix the element-id re-pointing gap by sending the expected role and name with every click
 - [ ] Computer Use fallback for canvas-heavy pages
