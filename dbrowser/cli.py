@@ -54,7 +54,13 @@ async def _observe(args) -> None:
         await d.settle()
         obs = await d.observe()
         els = top_k(obs.elements, args.goal, cfg.top_k) if args.goal else obs.elements
-        text = obs.serialize(els)
+        if args.json:
+            text = json.dumps([
+                {"ref": e.id, "role": e.role, "name": e.name, "href": e.href, "context": e.ctx}
+                for e in els
+            ])
+        else:
+            text = obs.serialize(els)
         print(text)
         print(f"\n-- {len(obs.elements)} elements, {len(els)} shown, ~{len(text) // 4} tokens", file=sys.stderr)
 
@@ -110,6 +116,7 @@ def main() -> None:
     o = sub.add_parser("observe")
     o.add_argument("url")
     o.add_argument("--goal", default="")
+    o.add_argument("--json", action="store_true", help="print the selected elements as a JSON list")
     sub.add_parser("probe-decision")
     sub.add_parser("sync-extension", help="copy page scripts from dbrowser/browser into extension/")
     bn = sub.add_parser("bench", help="benchmark / ablation runs on a task file (see dbrowser/bench.py)")

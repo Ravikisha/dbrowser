@@ -65,6 +65,8 @@ A Chromium window opens, a purple cursor glides to each target, a caption says w
 
 No API key yet? `python -m dbrowser.cli observe https://news.ycombinator.com --goal "open the top story"` shows exactly what the model would see, and it makes no model calls.
 
+For scripts, add `--json` to `observe`. stdout contains a list of elements with `ref`, `role`, `name`, `href` and `context`. The same `--goal` ranking applies. Counts stay on stderr.
+
 ## Ways to run it
 
 **In your own Chrome (best for logged-in sites).** Start the backend with `python -m dbrowser.cli serve --show`, open
