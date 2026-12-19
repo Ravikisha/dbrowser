@@ -1,4 +1,4 @@
-﻿# dbrowser backend image. Clients connect their Chrome extension to ws://<host>:8000/ext with their token.
+# dbrowser backend image. Clients connect their Chrome extension to ws://<host>:8000/ext with their token.
 #   docker build -t dbrowser .
 #   docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -v dbrowser-data:/data dbrowser
 # The container listens on 0.0.0.0, so DB_API_TOKEN is REQUIRED (the server refuses to start without it).
@@ -13,6 +13,8 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY dbrowser ./dbrowser
 COPY extension ./extension
+# libatomic1: the Node driver Playwright ships with does not start without it on the slim image.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 RUN pip install . \
     && python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* /app/dbrowser /app/extension /app/build

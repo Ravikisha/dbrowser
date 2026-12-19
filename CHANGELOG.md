@@ -5,6 +5,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-19
+
+### Fixed
+- The Docker image failed to build because the slim Python image lacks `libatomic1`, which Playwright's Node driver needs. The image is now built and smoke-tested (refuses to start without `DB_API_TOKEN`, runs as a non-root user, `/health` and `doctor` pass inside it). The `v0.3.0` release has no container image for this reason.
+
+### Changed
+- Dependabot now groups updates, opens at most two pull requests per ecosystem, and leaves major version bumps for manual review.
+
 ## [0.3.0] - 2026-12-19
 
 First public release.

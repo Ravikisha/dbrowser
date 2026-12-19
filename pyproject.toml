@@ -1,6 +1,6 @@
 [project]
 name = "dbrowser"
-version = "0.3.0"
+version = "0.3.1"
 description = "AI browser agent and MCP server that costs a fraction of a cent per task: a small decision model picks each click, a large LLM is only the fallback."
 readme = "README.md"
 license = { text = "MIT" }
