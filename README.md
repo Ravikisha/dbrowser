@@ -234,6 +234,8 @@ This tool clicks things on real websites for you. Treat it accordingly.
   `dbrowser traces prune --older-than 14` and `dbrowser traces redact <file>` help before you share one.
 - Login pages stop with `needs_user`. Log in once by hand with `--profile <dir>` and the cookies stay.
 - Every task has a spend cap (`DB_MAX_TASK_COST`, default $0.25) and clients can have a daily budget.
+  Use `dbrowser run "find the mouse" http://127.0.0.1:8080/ --max-cost 0.05` to set a positive USD limit for one run.
+  The agent checks recorded spend between steps, so a step can take the total over the limit.
 - `serve` refuses to listen on anything but localhost unless `DB_API_TOKEN` is set.
 - The extension asks for `<all_urls>` because it works on whatever page you point it at. It injects no libraries into websites.
 

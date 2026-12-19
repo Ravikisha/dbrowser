@@ -1,11 +1,14 @@
 """Run persistence, captcha handling, Computer Use, budgets, retry, labels, estimate, bench harness, host guard."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
+from dbrowser import cli
 from dbrowser.actions import Action
 from dbrowser.agent import Agent, Task
 from dbrowser.decision import Answer, FakeDecisionClient
@@ -97,6 +100,35 @@ async def test_vision_step_uses_computer_use_coordinates(driver, cfg, site_url):
     seen.append(res.steps[0].action)
     assert seen[0]["kind"] == "click_xy"
     assert "results.html" in driver.page.url or await driver.page.evaluate("window.__clicked === 1")
+
+
+def test_run_max_cost_overrides_environment_for_one_task(monkeypatch, site_url, tmp_path, capsys):
+    monkeypatch.setenv("DB_MAX_TASK_COST", "0.25")
+    monkeypatch.setenv("DB_TRACE_DIR", str(tmp_path / "traces"))
+    monkeypatch.setenv("DB_PROFILE_DIR", "")
+    monkeypatch.setenv("DB_OPT_CACHE", "0")
+    monkeypatch.setattr("dbrowser.decision.create_backend", lambda cfg: FakeDecisionClient(with_overrides()))
+    monkeypatch.setattr("dbrowser.generative.make_llm", lambda cfg: FakeLLM(no_llm))
+    args = ["dbrowser", "run", "Search for laptop", f"{site_url}/index.html", "--slot", "query=laptop", "--max-steps", "2"]
+
+    monkeypatch.setattr(sys, "argv", [*args, "--max-cost", "0.0000001"])
+    cli.main()
+    limited = json.loads(capsys.readouterr().out)
+    assert limited["status"] == "budget" and len(limited["steps"]) == 1
+
+    monkeypatch.setattr(sys, "argv", args)
+    cli.main()
+    default = json.loads(capsys.readouterr().out)
+    assert default["status"] != "budget" and len(default["steps"]) == 2
+
+
+@pytest.mark.parametrize("amount", ["-1", "0", "nan", "inf"])
+def test_run_rejects_invalid_max_cost(monkeypatch, capsys, amount):
+    monkeypatch.setattr(sys, "argv", ["dbrowser", "run", "goal", "about:blank", "--max-cost", amount])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    assert "positive finite" in capsys.readouterr().err
 
 
 async def test_task_spending_limit(driver, cfg, site_url):

@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import sys
 
 from .config import Config
@@ -52,6 +53,13 @@ def _slots(items: list[str]) -> dict[str, str]:
     return out
 
 
+def _max_cost(value: str) -> float:
+    amount = float(value)
+    if not math.isfinite(amount) or amount <= 0:
+        raise argparse.ArgumentTypeError("expected a positive finite amount in USD")
+    return amount
+
+
 async def _run(args) -> None:
     from .agent import Task
     from .browser import BrowserPool
@@ -61,6 +69,8 @@ async def _run(args) -> None:
     from .orchestrator import Orchestrator
 
     cfg = Config()
+    if args.max_cost is not None:
+        cfg.max_task_cost_usd = args.max_cost
     if args.headed:
         cfg.headless = False
         cfg.show_actions = True
@@ -134,6 +144,9 @@ def main() -> None:
     r.add_argument("url")
     r.add_argument("--slot", action="append")
     r.add_argument("--max-steps", type=int, default=None)
+    r.add_argument(
+        "--max-cost", type=_max_cost, metavar="USD", help="override DB_MAX_TASK_COST for this run with a positive USD limit"
+    )
     r.add_argument("--headed", action="store_true")
     o = sub.add_parser("observe", help="print what the model would see for a URL (no model calls)")
     o.add_argument("url")
