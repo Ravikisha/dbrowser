@@ -59,11 +59,11 @@ Prefer not to clone? Install the wheel from the latest [release](https://github.
 container:
 
 ```bash
-pip install https://github.com/Ravikisha/dbrowser/releases/download/v0.3.1/dbrowser-0.3.1-py3-none-any.whl
+pip install https://github.com/Ravikisha/dbrowser/releases/download/v0.4.0/dbrowser-0.4.0-py3-none-any.whl
 python -m playwright install chromium
 
 # or, in Docker (the container listens on 0.0.0.0, so DB_API_TOKEN is required):
-docker run --rm -p 127.0.0.1:8000:8000 -e DB_API_TOKEN=pick-a-long-secret -e GEMINI_API_KEY=your-key ghcr.io/ravikisha/dbrowser:0.3.1
+docker run --rm -p 127.0.0.1:8000:8000 -e DB_API_TOKEN=pick-a-long-secret -e GEMINI_API_KEY=your-key ghcr.io/ravikisha/dbrowser:0.4.0
 ```
 
 Point it at the little demo shop that ships in the repo:
