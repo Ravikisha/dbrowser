@@ -179,12 +179,70 @@ def cu_to_action(name: str, args: dict) -> Action:
     return Action("fail", answer=f"unsupported computer-use action {name}", source="llm")
 
 
-def make_llm(cfg: Config):
-    """GeminiLLM when a key is configured, else None (the agent then runs decision-only: offline backends)."""
+# ---------------------------------------------------------------------------- backend registry
+LLMFactory = Callable[[Config], "LLMBackend | None"]
+LLM_ENTRY_POINT_GROUP = "dbrowser.llm_backends"
+_LLM_REGISTRY: dict[str, LLMFactory] = {}
+
+
+def register_llm_backend(name: str, factory: LLMFactory) -> None:
+    """Register a generative-model backend under `name`. `factory(cfg)` returns an object with `model`,
+    `async next_action(prompt, screenshot)` and `async complete_json(prompt)` (or None for "not configured").
+    Select it with DB_LLM_BACKEND=<name>. See docs/pluggable-llm.md."""
+    if not name or not name.strip():
+        raise ValueError("backend name must be a non-empty string")
+    _LLM_REGISTRY[name.strip().lower()] = factory
+
+
+def _gemini_factory(cfg: Config):
     return GeminiLLM(cfg) if cfg.api_key else None
 
 
+def _openai_factory(cfg: Config):
+    from .llm_openai import OpenAILLM
+
+    return OpenAILLM(cfg)
+
+
+def _llm_entry_points() -> dict:
+    from importlib.metadata import entry_points
+
+    try:
+        return {ep.name.lower(): ep for ep in entry_points(group=LLM_ENTRY_POINT_GROUP)}
+    except Exception:
+        return {}
+
+
+def available_llm_backends() -> list[str]:
+    """Names of registered LLM backends plus those advertised by installed packages (entry points)."""
+    return sorted(set(_LLM_REGISTRY) | set(_llm_entry_points()))
+
+
+def make_llm(cfg: Config, name: str | None = None):
+    """Build the generative backend `name` (default: cfg.llm_backend, i.e. DB_LLM_BACKEND, default gemini).
+    Returns None when the backend is not configured (gemini without a key): the agent then runs decision-only."""
+    key = (name or cfg.llm_backend or "gemini").strip().lower()
+    factory = _LLM_REGISTRY.get(key)
+    if factory is None and key in (eps := _llm_entry_points()):
+        factory = eps[key].load()
+    if factory is None:
+        raise ValueError(
+            f"Unknown LLM backend {key!r}. Available: {', '.join(available_llm_backends())}. "
+            "Set DB_LLM_BACKEND, or register one with dbrowser.generative.register_llm_backend()."
+        )
+    llm = factory(cfg)
+    if llm is not None and not (hasattr(llm, "model") and hasattr(llm, "next_action") and hasattr(llm, "complete_json")):
+        raise TypeError(f"LLM backend {key!r} must provide `model`, `async next_action(...)` and `async complete_json(...)`")
+    return llm
+
+
+register_llm_backend("gemini", _gemini_factory)
+register_llm_backend("openai", _openai_factory)
+
+
 class GeminiLLM:
+    capabilities = frozenset({"json", "tools", "vision", "computer_use"})
+
     def __init__(self, cfg: Config, client: httpx.AsyncClient | None = None):
         if not cfg.api_key:
             raise RuntimeError("GEMINI_API_KEY not set")
