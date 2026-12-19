@@ -122,7 +122,7 @@ def test_run_max_cost_overrides_environment_for_one_task(monkeypatch, site_url, 
     assert default["status"] != "budget" and len(default["steps"]) == 2
 
 
-@pytest.mark.parametrize("amount", ["-1", "0", "nan", "inf"])
+@pytest.mark.parametrize("amount", ["-1", "0", "nan", "inf", "1e400"])
 def test_run_rejects_invalid_max_cost(monkeypatch, capsys, amount):
     monkeypatch.setattr(sys, "argv", ["dbrowser", "run", "goal", "about:blank", "--max-cost", amount])
     with pytest.raises(SystemExit) as exc:
@@ -206,3 +206,12 @@ def test_refuses_network_serving_without_token():
         env={**__import__("os").environ, "DB_API_TOKEN": ""},
     )
     assert r.returncode != 0 and "Refusing to serve" in (r.stderr + r.stdout)
+
+
+def test_run_max_cost_not_a_number_says_so(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["dbrowser", "run", "goal", "about:blank", "--max-cost", "abc"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "not a number" in err and "_max_cost" not in err

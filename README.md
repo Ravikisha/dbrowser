@@ -78,7 +78,7 @@ A Chromium window opens, a purple cursor glides to each target, a caption says w
 
 No API key yet? `dbrowser observe https://news.ycombinator.com --goal "open the top story"` shows exactly what the model would see, and it makes no model calls. You can also run fully offline with the built-in scorer: `DB_DECISION_BACKEND=heuristic dbrowser run ...` (see below).
 
-For scripts, add `--json` to `observe`. stdout contains a list of elements with `ref`, `role`, `name`, `href` and `context`. The same `--goal` ranking applies. Counts stay on stderr.
+For scripts, add `--json` to `observe`. stdout contains a list of elements with `ref`, `role`, `name`, `href` and `context`. The same `--goal` ranking applies. Counts stay on stderr. The JSON has the full `href` values, unlike the text view which trims tracking strings, and it is not redacted, so check it before pasting it into a public issue.
 
 ## Ways to run it
 

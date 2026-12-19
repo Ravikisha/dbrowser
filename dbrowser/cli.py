@@ -54,7 +54,10 @@ def _slots(items: list[str]) -> dict[str, str]:
 
 
 def _max_cost(value: str) -> float:
-    amount = float(value)
+    try:
+        amount = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number; expected a positive amount in USD, like 0.05") from None
     if not math.isfinite(amount) or amount <= 0:
         raise argparse.ArgumentTypeError("expected a positive finite amount in USD")
     return amount
@@ -96,7 +99,9 @@ async def _observe(args) -> None:
         else:
             text = obs.serialize(els)
         print(text)
-        print(f"\n-- {len(obs.elements)} elements, {len(els)} shown, ~{len(text) // 4} tokens", file=sys.stderr)
+        # The token estimate is for what the model would be sent (the text form), even when --json is printed.
+        model_tokens = len(obs.serialize(els)) // 4
+        print(f"\n-- {len(obs.elements)} elements, {len(els)} shown, ~{model_tokens} tokens", file=sys.stderr)
 
 
 async def _probe() -> None:

@@ -13,6 +13,9 @@ def test_observe_json(site_url, monkeypatch, capsys):
     captured = capsys.readouterr()
     elements = json.loads(captured.out)
     assert "elements" in captured.err
+    # the estimate is for the text the model would get, not for the JSON that was printed
+    est = int(captured.err.split("~")[1].split(" tokens")[0])
+    assert est > 0
     assert all(set(e) == {"ref", "role", "name", "href", "context"} for e in elements)
     home = next(e for e in elements if e["name"] == "Home")
     assert isinstance(home["ref"], int)
