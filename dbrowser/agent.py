@@ -26,6 +26,7 @@ from .ledger import CallRecord, Ledger
 from .observe import Element, Observation, diff
 from .rank import dedupe, relevant_lines, split_by_score, top_k
 from .rules import APPROVAL_TEXT, RISK_KINDS, SiteRules, host_of, looks_like_captcha
+from .verify import implies_state_change, update_evidence
 
 
 @dataclass
@@ -170,6 +171,8 @@ class Agent:
         batched_pages: set[str] = set()
         captcha_pages: set[str] = set()
         self._jumped = False
+        self._evidence = False  # did the last committing action visibly change the page?
+        self._verify_rejects = 0
         status, answer = "max_steps", None
         max_steps = task.max_steps or self.cfg.max_steps
         self.mode = task.mode if task.mode in ("strict", "ask", "auto") else "ask"
@@ -248,6 +251,7 @@ class Agent:
                 break
 
             change = diff(prev, obs)
+            self._evidence = update_evidence(self._evidence, last_action, change, obs)
             changed_ids = set()
             if prev and prev.url == obs.url:
                 old = {e.id: e.line() for e in prev.elements}
@@ -384,6 +388,14 @@ class Agent:
             log = StepLog(i, obs.url, len(obs.elements), len(cands), action.to_dict(), dec_log, escalate,
                           target={"sig": el.signature, "role": el.role, "name": el.name, "ctx": el.ctx} if el else None,
                           slot_key=slot_key)
+            if action.kind == "finish" and action.source == "llm" and not await self._verify_done(
+                    task, obs, change, i, dec_log):
+                log.escalated = "verify_rejected"
+                finish_step(log, t0)
+                self.history.append(f"{i}: finish rejected: nothing on the page shows the task took effect yet")
+                prev, last_action = obs, None
+                i += 1
+                continue
             if action.kind in ("finish", "ask_user", "fail"):
                 status = {"finish": "finished", "ask_user": "needs_user", "fail": "error"}[action.kind]
                 answer = action.answer
@@ -507,9 +519,11 @@ class Agent:
         # Read the answer first: for "find / what is" tasks the page showing it also counts as "done".
         if ans and ((ans.yes or 0) >= self.cfg.tau_answer or
                     ((ans.yes or 0) >= 0.5 and done and (done.yes or 0) >= self.cfg.tau_done)):
-            return None, dec_log, "answer", None, None
-        if done and (done.yes or 0) >= self.cfg.tau_done:
-            return None, dec_log, "done", None, None
+            if await self._verify_done(task, obs, change, step, dec_log):
+                return None, dec_log, "answer", None, None
+        elif done and (done.yes or 0) >= self.cfg.tau_done:
+            if await self._verify_done(task, obs, change, step, dec_log):
+                return None, dec_log, "done", None, None
 
         approval = None
         k = kind.choice if kind else None
@@ -529,8 +543,6 @@ class Agent:
                 and not self._jumped:
             self._jumped = True  # one shortcut per run: afterwards the page is where the work happens
             return None, dec_log, "jump", approval, None
-        if route and route.choice == "scroll" and route.confidence >= self.cfg.tau_target:
-            return Action("scroll", direction="down", source="decision", confidence=route.confidence), dec_log, None, approval, None
 
         if not self._confident(target) and rest:
             # Second stage: the next candidates, target question only (cheaper than escalating to the LLM).
@@ -546,9 +558,15 @@ class Agent:
                 target = t2
 
         if not self._confident(target):
+            # Scrolling is only for pages that continue below AND when no listed element is a confident pick:
+            # the route question often says "scroll" while the button is already on screen.
             more_below = obs.scroll_height - (obs.scroll_y + obs.viewport[1]) > 50
             p_scroll = (route.probabilities or {}).get("scroll", route.confidence if route and route.choice == "scroll" else 0) if route else 0
-            if self.cfg.opt_scroll_route and more_below and p_scroll >= self.cfg.tau_scroll:
+            if self.cfg.opt_scroll_route:
+                want_scroll = p_scroll >= self.cfg.tau_scroll
+            else:
+                want_scroll = bool(route and route.choice == "scroll" and route.confidence >= self.cfg.tau_target)
+            if more_below and want_scroll:
                 return Action("scroll", direction="down", source="decision", confidence=p_scroll), dec_log, None, approval, None
             return None, dec_log, "low_confidence", approval, None
 
@@ -576,6 +594,42 @@ class Agent:
             return (Action("type", ref=ref, text=value, source="decision", confidence=min(target.confidence, slot.confidence)),
                     dec_log, None, approval, slot.choice)
         return Action("click", ref=ref, source="decision", confidence=target.confidence), dec_log, None, approval, None
+
+    async def _verify_done(self, task: Task, obs: Observation, change: str, step: int, dec_log: dict | None) -> bool:
+        """Guard the "finished" claim. Goals that change something (add to cart, submit, send...) need evidence
+        that the last action took effect: the page changed after it (free), or one cheap Decision question says
+        the page shows it. Rejected twice in a run, then the claim is accepted to avoid endless loops."""
+        if not self.cfg.opt_verify_done or not implies_state_change(task.goal):
+            return True
+        note: dict[str, Any] = {}
+        if dec_log is not None:
+            dec_log["verify"] = note
+        if self._evidence:
+            note["by"] = "page_changed"
+            return True
+        if not self.cfg.use_decision:  # LLM-only baseline: no decision model to ask
+            note["by"] = "baseline"
+            return True
+        if self._verify_rejects >= 2:
+            note["by"] = "cap"
+            return True
+        try:
+            q = Question("noul", "The agent believes the TASK is finished. Does the current page show evidence that its last "
+                                 "action took effect (a confirmation message, a new page, an updated count or state)?")
+            resp = await self.decision.decide([text_block(self._context_text(task, obs, [], change, with_elements=False))],
+                                              {"verified": q})
+            self._record_decision(resp, step)
+            ans = resp.answers.get("verified")
+        except Exception:  # noqa: BLE001 - an API hiccup must not block finishing
+            note["by"] = "error"
+            return True
+        yes = (ans.yes if ans and ans.yes is not None else 0.0)
+        note.update(by="decision", yes=round(yes, 4))
+        if yes >= self.cfg.tau_done:
+            return True
+        self._verify_rejects += 1
+        note["rejected"] = True
+        return False
 
     async def _answer_from_page(self, task: Task, step: int) -> str | None:
         """The answer is on screen: read it with one small JSON call instead of more browsing steps."""

@@ -76,6 +76,7 @@ class Prices:
 class Config:
     api_key: str | None = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
     api_base: str = field(default_factory=lambda: os.environ.get("DB_API_BASE", "https://generativelanguage.googleapis.com/v1beta"))
+    decision_backend: str = field(default_factory=lambda: os.environ.get("DB_DECISION_BACKEND", "gemini"))
     decision_model: str = field(default_factory=lambda: os.environ.get("DB_DECISION_MODEL", "gemini-decision-1"))
     llm_model: str = field(default_factory=lambda: os.environ.get("DB_LLM_MODEL", "gemini-3.5-flash-lite"))
 
@@ -105,6 +106,7 @@ class Config:
     opt_page_text: bool = field(default_factory=lambda: os.environ.get("DB_OPT_PAGE_TEXT", "1") != "0")
     opt_no_dup_list: bool = field(default_factory=lambda: os.environ.get("DB_OPT_NO_DUP_LIST", "1") != "0")
     opt_jump: bool = field(default_factory=lambda: os.environ.get("DB_OPT_JUMP", "1") != "0")
+    opt_verify_done: bool = field(default_factory=lambda: os.environ.get("DB_OPT_VERIFY_DONE", "1") != "0")
     opt_cache: bool = field(default_factory=lambda: os.environ.get("DB_OPT_CACHE", "1") != "0")
     max_steps: int = field(default_factory=lambda: _i("DB_MAX_STEPS", 25))
     history_len: int = field(default_factory=lambda: _i("DB_HISTORY_LEN", 6))

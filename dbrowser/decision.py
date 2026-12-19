@@ -62,6 +62,15 @@ def image_block(jpeg: bytes, resolution: str = "low") -> dict:
 
 
 class DecisionBackend(Protocol):
+    """What the agent needs from a decision model.
+
+    `inputs` are content blocks (`text_block` / `image_block`); `questions` maps a name to a `Question`
+    (choice / noul / score). Return one `Answer` per question: for "choice" set `choice`, `probabilities`
+    (option key -> probability) and `confidence` (probability of the winner); for "noul" set `yes` (P(yes)).
+    Usage accounting goes in `input_tokens`, `image_tokens` and `latency_ms` of the `DecisionResponse`; the
+    ledger prices the call from there. See docs/pluggable-decision.md.
+    """
+
     model: str
 
     async def decide(self, inputs: list[dict], questions: dict[str, Question]) -> DecisionResponse: ...
@@ -128,3 +137,57 @@ class FakeDecisionClient:
         )
         imgs = sum(280 for b in inputs if b.get("type") == "image")
         return DecisionResponse(answers=self.policy(inputs, questions), input_tokens=chars // 4 + imgs, image_tokens=imgs)
+
+
+# ---------------------------------------------------------------------------- backend registry
+BackendFactory = Callable[[Config], DecisionBackend]
+ENTRY_POINT_GROUP = "dbrowser.decision_backends"
+_REGISTRY: dict[str, BackendFactory] = {}
+
+
+def register_backend(name: str, factory: BackendFactory) -> None:
+    """Register a decision backend under `name`. `factory(cfg)` returns an object with `model` and
+    `async decide(inputs, questions)`. Select it with DB_DECISION_BACKEND=<name>."""
+    if not name or not name.strip():
+        raise ValueError("backend name must be a non-empty string")
+    _REGISTRY[name.strip().lower()] = factory
+
+
+def _builtin_heuristic(cfg: Config) -> DecisionBackend:
+    from .heuristic import HeuristicDecisionClient
+
+    return HeuristicDecisionClient(cfg)
+
+
+register_backend("gemini", lambda cfg: GeminiDecisionClient(cfg))
+register_backend("heuristic", _builtin_heuristic)
+
+
+def _entry_points() -> dict[str, Any]:
+    from importlib.metadata import entry_points
+
+    try:
+        return {ep.name.lower(): ep for ep in entry_points(group=ENTRY_POINT_GROUP)}
+    except Exception:  # noqa: BLE001 - broken package metadata must not break the default backend
+        return {}
+
+
+def available_backends() -> list[str]:
+    """Names of registered backends plus those advertised by installed packages (entry points)."""
+    return sorted(set(_REGISTRY) | set(_entry_points()))
+
+
+def create_backend(cfg: Config | None = None, name: str | None = None) -> DecisionBackend:
+    """Build the decision backend `name` (default: cfg.decision_backend, i.e. DB_DECISION_BACKEND)."""
+    cfg = cfg or Config()
+    key = (name or cfg.decision_backend or "gemini").strip().lower()
+    factory = _REGISTRY.get(key)
+    if factory is None and key in (eps := _entry_points()):
+        factory = eps[key].load()  # the entry point names the factory callable
+    if factory is None:
+        raise ValueError(f"Unknown decision backend {key!r}. Available: {', '.join(available_backends())}. "
+                         "Set DB_DECISION_BACKEND, or register one with dbrowser.decision.register_backend().")
+    backend = factory(cfg)
+    if not hasattr(backend, "decide") or not hasattr(backend, "model"):
+        raise TypeError(f"Decision backend {key!r} must provide `model` and `async decide(inputs, questions)`")
+    return backend

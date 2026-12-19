@@ -27,7 +27,7 @@ from .agent import Agent, Task
 from .browser import BrowserPool, PageDriver
 from .cache import ReplayCache
 from .config import Config
-from .decision import GeminiDecisionClient
+from .decision import create_backend
 from .generative import GeminiLLM
 from .ledger import Ledger
 
@@ -62,7 +62,7 @@ async def run_bench(task_file: str, variants: list[str], repeat: int = 1, out: s
     base_cfg.show_actions = False
     tasks = [json.loads(l) for l in Path(task_file).read_text(encoding="utf-8").splitlines() if l.strip()]
     site, srv = _serve_site(site_dir)
-    decision = decision or GeminiDecisionClient(base_cfg)
+    decision = decision or create_backend(base_cfg)
     llm = llm or GeminiLLM(base_cfg)
     rows: list[dict] = []
     try:

@@ -56,8 +56,8 @@ async def _run(args) -> None:
     from .agent import Task
     from .browser import BrowserPool
     from .cache import ReplayCache
-    from .decision import GeminiDecisionClient
-    from .generative import GeminiLLM
+    from .decision import create_backend
+    from .generative import make_llm
     from .orchestrator import Orchestrator
 
     cfg = Config()
@@ -65,7 +65,7 @@ async def _run(args) -> None:
         cfg.headless = False
         cfg.show_actions = True
     async with BrowserPool(cfg, 1) as pool:
-        orch = Orchestrator(cfg, pool, GeminiDecisionClient(cfg), GeminiLLM(cfg), ReplayCache(f"{cfg.trace_dir}/replay_cache.json"))
+        orch = Orchestrator(cfg, pool, create_backend(cfg), make_llm(cfg), ReplayCache(f"{cfg.trace_dir}/replay_cache.json"))
         res = await orch.run_task(Task(goal=args.goal, start_url=args.url, slots=_slots(args.slot), max_steps=args.max_steps))
         print(json.dumps(res.to_dict(), indent=2))
 
