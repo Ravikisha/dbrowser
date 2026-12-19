@@ -152,3 +152,42 @@ async def test_decision_api_error_escalates(driver, cfg, site_url):
     llm = FakeLLM(lambda p, s: Action("finish", answer="fallback"))
     res = await Agent(driver, FakeDecisionClient(boom), llm, cfg).run(shop_task(site_url))
     assert res.status == "finished" and res.steps[0].escalated == "decision_error"
+
+
+async def test_no_scroll_when_confident_visible_target(driver, cfg, site_url):
+    """Regression: route said 'scroll' (>= tau_target) although a visible element was a confident pick."""
+    def scrolly(inputs, qs):
+        a = heuristic_policy(inputs, qs)
+        a["route"] = Answer("choice", 0.9, choice="scroll", probabilities={"scroll": 0.9, "act": 0.1})
+        return a
+
+    res = await Agent(driver, FakeDecisionClient(scrolly), FakeLLM(never_llm), cfg).run(shop_task(site_url))
+    assert res.status == "success", res.to_dict()
+    assert [s.action["kind"] for s in res.steps] == ["type", "click", "click", "click"]
+
+
+async def test_no_scroll_when_page_has_nothing_below(driver, cfg, site_url):
+    """A scroll route on a page that does not continue below must not scroll (old code scrolled blindly)."""
+    def policy(inputs, qs):
+        a = heuristic_policy(inputs, qs)
+        a["target"] = Answer("choice", 0.3, choice="none")
+        a["route"] = Answer("choice", 0.95, choice="scroll", probabilities={"scroll": 0.95})
+        return a
+
+    llm = FakeLLM(lambda p, s: Action("finish", answer="stop"))
+    t = shop_task(site_url)
+    t.start_url = f"{site_url}/product.html?name=Phone"
+    res = await Agent(driver, FakeDecisionClient(policy), llm, cfg).run(t)
+    assert res.steps[0].action["kind"] != "scroll" and res.steps[0].escalated == "low_confidence"
+
+
+async def test_scroll_still_used_when_target_is_below(driver, cfg, site_url):
+    def policy(inputs, qs):
+        a = heuristic_policy(inputs, qs)
+        a["target"] = Answer("choice", 0.3, choice="none")
+        a["route"] = Answer("choice", 0.9, choice="scroll", probabilities={"scroll": 0.9})
+        return a
+
+    llm = FakeLLM(lambda p, s: Action("finish", answer="stop"))
+    res = await Agent(driver, FakeDecisionClient(policy), llm, cfg).run(shop_task(site_url))  # index.html is long
+    assert res.steps[0].action["kind"] == "scroll" and res.steps[0].action["source"] == "decision"

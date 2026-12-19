@@ -529,8 +529,6 @@ class Agent:
                 and not self._jumped:
             self._jumped = True  # one shortcut per run: afterwards the page is where the work happens
             return None, dec_log, "jump", approval, None
-        if route and route.choice == "scroll" and route.confidence >= self.cfg.tau_target:
-            return Action("scroll", direction="down", source="decision", confidence=route.confidence), dec_log, None, approval, None
 
         if not self._confident(target) and rest:
             # Second stage: the next candidates, target question only (cheaper than escalating to the LLM).
@@ -546,9 +544,15 @@ class Agent:
                 target = t2
 
         if not self._confident(target):
+            # Scrolling is only for pages that continue below AND when no listed element is a confident pick:
+            # the route question often says "scroll" while the button is already on screen.
             more_below = obs.scroll_height - (obs.scroll_y + obs.viewport[1]) > 50
             p_scroll = (route.probabilities or {}).get("scroll", route.confidence if route and route.choice == "scroll" else 0) if route else 0
-            if self.cfg.opt_scroll_route and more_below and p_scroll >= self.cfg.tau_scroll:
+            if self.cfg.opt_scroll_route:
+                want_scroll = p_scroll >= self.cfg.tau_scroll
+            else:
+                want_scroll = bool(route and route.choice == "scroll" and route.confidence >= self.cfg.tau_target)
+            if more_below and want_scroll:
                 return Action("scroll", direction="down", source="decision", confidence=p_scroll), dec_log, None, approval, None
             return None, dec_log, "low_confidence", approval, None
 
