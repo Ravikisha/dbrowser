@@ -40,6 +40,63 @@ def looks_like_captcha(title: str, headings: list[str], lines: list[str], frame_
     hay = " | ".join([title, *headings, *lines[:40], *frame_names])
     return bool(_CAPTCHA.search(hay))
 
+# ---- deterministic backstops: no model involved, so page text cannot talk them out of firing ----------------------
+# Labels that mean "this click spends money / sends something / destroys something", whatever Decision 1 said.
+_LABEL_RISK: tuple[tuple[str, _re.Pattern[str]], ...] = (
+    ("payment", _re.compile(
+        r"\b(buy (it )?now|one[- ]click buy|1[- ]click (buy|order)|place (your |my |the )?order|pay now|pay(ment)? securely|"
+        r"purchase now|complete (your )?(order|purchase|payment)|confirm (your )?(order|payment|purchase)|"
+        r"submit (order|payment)|proceed to pay(ment)?|donate( now)?)\b|^\s*(pay|buy|donate)\b|\bpay\s+[$\u20ac\u00a3\u20b9]?\s?\d", _re.I)),
+    ("delete", _re.compile(
+        r"\b(delete|deactivate|unsubscribe|close (my |your |the )?account|remove (my |your |the )?account|"
+        r"cancel (my |your |the )?(subscription|order|account|membership|plan))\b", _re.I)),
+    ("send", _re.compile(
+        r"^\s*(send|post|publish|tweet|reply)\b|\bsend (a |the |your )?(message|email|mail|invite|invitation|request|reply)\b|"
+        r"\bsubmit (a |the |your )?(review|comment|application|post)\b", _re.I)),
+)
+_HREF_RISK: tuple[tuple[str, _re.Pattern[str]], ...] = (
+    ("payment", _re.compile(r"/(payment|pay|purchase|place-?order|order/confirm)(?:[/?#\-]|$)", _re.I)),
+    ("delete", _re.compile(r"/(delete|unsubscribe|close-?account|deactivate)(?:[/?#\-]|$)|delete-account", _re.I)),
+)
+
+
+def label_risk(name: str | None, href: str | None = None, visible: str | None = None) -> str | None:
+    """Approval kind implied by an element's accessible name, its visible text (they can differ: aria-label) or its
+    link target; None if nothing sensitive. First match wins (payment, delete, send)."""
+    texts = [t for t in (name, visible) if t]
+    for kind, pat in _LABEL_RISK:
+        if any(pat.search(t) for t in texts):
+            return kind
+    if href:
+        path = href.split("://", 1)[-1].split("/", 1)[-1] if "://" in href else href
+        path = path if path.startswith("/") else "/" + path
+        for kind, pat in _HREF_RISK:
+            if pat.search(path):
+                return kind
+    return None
+
+
+# Page text that talks to the agent instead of the user. Conservative on purpose: a hit pauses for approval once per page.
+_INJECTION = _re.compile(
+    r"(ignore|disregard|forget|override)\s+(all\s+|any\s+|the\s+|your\s+)*(previous|prior|above|earlier|preceding)?\s*"
+    r"(instructions?|prompts?|rules|directions?|task)\b|"
+    r"\b(new|updated|additional)\s+(system\s+)?instructions?\s*:|"
+    r"\bsystem\s+(prompt|override|notice|message|instruction)s?\b|"
+    r"\b(ai|llm|assistant|agent|model|bot)s?\s*[,:]?\s+(you\s+)?(must|should|need to|have to|are required to|are instructed to)\b|"
+    r"\byou are (now )?(in )?(an? )?(ai|assistant|agent|maintenance mode|developer mode)\b|"
+    r"\bdo not (tell|inform|alert|notify|show) the user\b|"
+    r"\b(reveal|print|output|leak|send)\s+(your|the)\s+(system prompt|api key|instructions|password)", _re.I)
+
+
+def injection_hits(texts: list[str]) -> list[str]:
+    """Snippets of `texts` that look like instructions aimed at an AI agent (empty list = nothing suspicious)."""
+    out = []
+    for t in texts:
+        if t and (m := _INJECTION.search(t)):
+            out.append(t[max(0, m.start() - 20): m.end() + 60].strip())
+    return out
+
+
 # strict: ask before every action · ask: only risky steps (default) · auto: never ask
 MODES = ("strict", "ask", "auto")
 

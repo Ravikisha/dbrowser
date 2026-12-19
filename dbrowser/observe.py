@@ -48,6 +48,7 @@ class Element:
     ctx: str | None = None  # surrounding row/card text for ambiguous names
     frame: int = 0  # iframe depth (0 = top document)
     cross_origin: bool = False
+    vis: str | None = None  # visible text when it differs from the accessible name (aria-label); never sent to models
 
     @classmethod
     def from_raw(cls, d: dict) -> "Element":
@@ -58,6 +59,7 @@ class Element:
             placeholder=d.get("placeholder"), options=d.get("options"),
             checked=d.get("checked", False), disabled=d.get("disabled", False),
             ctx=d.get("ctx"), frame=d.get("frame", 0), cross_origin=d.get("crossOrigin", False),
+            vis=d.get("vis"),
         )
 
     @property
