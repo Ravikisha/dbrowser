@@ -91,7 +91,10 @@ async def _observe(args) -> None:
         await d.settle()
         obs = await d.observe()
         els = top_k(obs.elements, args.goal, cfg.top_k) if args.goal else obs.elements
-        text = obs.serialize(els)
+        if args.json:
+            text = json.dumps([{"ref": e.id, "role": e.role, "name": e.name, "href": e.href, "context": e.ctx} for e in els])
+        else:
+            text = obs.serialize(els)
         print(text)
         print(f"\n-- {len(obs.elements)} elements, {len(els)} shown, ~{len(text) // 4} tokens", file=sys.stderr)
 
@@ -151,6 +154,7 @@ def main() -> None:
     o = sub.add_parser("observe", help="print what the model would see for a URL (no model calls)")
     o.add_argument("url")
     o.add_argument("--goal", default="")
+    o.add_argument("--json", action="store_true", help="print the selected elements as a JSON list")
     sub.add_parser("probe-decision", help="one real Decisions API call, prints the raw JSON")
     dr = sub.add_parser("doctor", help="check API key, Chromium, extension, port and (with --online) the Decisions API")
     dr.add_argument("--online", action="store_true", help="also make one real Decisions API call (costs a fraction of a cent)")

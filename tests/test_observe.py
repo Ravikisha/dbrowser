@@ -1,5 +1,32 @@
+import json
+import sys
+
+from dbrowser.cli import main
 from dbrowser.observe import diff
 from dbrowser.rank import top_k
+
+
+def test_observe_json(site_url, monkeypatch, capsys):
+    monkeypatch.setenv("DB_PROFILE_DIR", "")
+    monkeypatch.setattr(sys, "argv", ["dbrowser", "observe", f"{site_url}/index.html", "--json"])
+    main()
+    captured = capsys.readouterr()
+    elements = json.loads(captured.out)
+    assert "elements" in captured.err
+    assert all(set(e) == {"ref", "role", "name", "href", "context"} for e in elements)
+    home = next(e for e in elements if e["name"] == "Home")
+    assert isinstance(home["ref"], int)
+    assert home["role"] == "link" and home["href"] == "index.html"
+    assert not any(e["name"] == "Hidden button" for e in elements)
+
+
+def test_observe_json_keeps_goal_filter(site_url, monkeypatch, capsys):
+    monkeypatch.setenv("DB_PROFILE_DIR", "")
+    monkeypatch.setenv("DB_TOP_K", "1")
+    monkeypatch.setattr(sys, "argv", ["dbrowser", "observe", f"{site_url}/index.html", "--goal", "Cart", "--json"])
+    main()
+    elements = json.loads(capsys.readouterr().out)
+    assert [e["name"] for e in elements] == ["Cart"]
 
 
 async def test_extractor_filters_and_ids(driver, site_url):
