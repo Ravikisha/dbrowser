@@ -1,0 +1,11 @@
+<!doctype html><html><head><title>Repoint</title></head><body>
+<h1>Repoint test page</h1>
+<button id="add" onclick="document.getElementById('msg').textContent='Added to cart'">Add to cart</button>
+<button id="buy" onclick="document.getElementById('msg').textContent='Order placed'">Buy now</button>
+<a id="cart" href="/cart.html" onclick="document.getElementById('msg').textContent='Opened cart'; return false">Cart (1)</a>
+<input id="note" type="text" aria-label="Gift note">
+<input id="coupon" type="text" aria-label="Coupon code">
+<select id="size" aria-label="Size"><option>Small</option><option>Large</option></select>
+<select id="ship" aria-label="Shipping"><option>Standard</option><option>Express</option></select>
+<p id="msg"></p>
+</body></html>
