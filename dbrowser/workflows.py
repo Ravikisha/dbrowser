@@ -23,7 +23,8 @@ from .generative import LLMBackend
 from .ledger import CallRecord, Ledger
 from .observe import Observation
 from .rank import top_k
-from .rules import APPROVAL_TEXT, SiteRules
+from .redact import looks_secret_field
+from .rules import APPROVAL_TEXT, SiteRules, label_risk
 
 REPLAYABLE = {"click", "type", "select", "scroll", "back", "navigate"}
 
@@ -82,6 +83,7 @@ class Workflow:
                     flat.append({**s, "action": f, "target": f.get("target"), "slot_key": f.get("slot_key")})
             else:
                 flat.append(s)
+        secret_keys = set()  # credentials are never stored in a workflow: they are supplied when it runs
         for s in flat:
             a = s.get("action", {})
             if a.get("kind") not in REPLAYABLE or s.get("error"):
@@ -89,17 +91,23 @@ class Workflow:
             if s.get("approval") and not str(s["approval"]).endswith((":approve", ":auto")):
                 continue
             t = s.get("target") or {}
+            secret = a["kind"] == "type" and looks_secret_field(t.get("name"), t.get("ctx"), t.get("sig"),
+                                                                  (s.get("slot_key") or "").replace("_", " "))
+            if secret and s.get("slot_key"):
+                secret_keys.add(s["slot_key"])
             steps.append(WorkflowStep(
                 kind=a["kind"], sig=t.get("sig"), role=t.get("role"), name=t.get("name"), ctx=t.get("ctx"),
-                text=a.get("text"), submit=bool(a.get("submit")), option=a.get("option"), url=a.get("url"),
+                text=None if secret else a.get("text"), submit=bool(a.get("submit")), option=a.get("option"), url=a.get("url"),
                 direction=a.get("direction", "down"), slot_key=s.get("slot_key"),
                 approval=str(s["approval"]).split(":")[0] if s.get("approval") else None,
             ))
         if not steps:
             raise ValueError("task has no replayable steps")
         first_url = next((s.get("url") for s in result.get("steps", []) if s.get("url")), None)
+        slots = {k: ("" if k in secret_keys or looks_secret_field(str(k).replace("_", " ")) else v)
+                 for k, v in (result.get("slots") or {}).items()}
         return cls(name=name, goal=goal, start_url=result.get("start_url") or first_url, steps=steps,
-                   slots=dict(result.get("slots") or {}), client=client, extract=extract)
+                   slots=slots, client=client, extract=extract)
 
 
 class WorkflowStore:
@@ -207,13 +215,21 @@ class Replayer:
             log = StepLog(i, obs.url, len(obs.elements), 0, action.to_dict(),
                           target={"sig": st.sig, "role": st.role, "name": st.name, "ctx": st.ctx},
                           slot_key=st.slot_key)
-            needs = st.approval or ("host" if self.rules.host_needs_approval(obs.url) else None) \
+            floor = label_risk(st.name, visible=None) if st.kind == "click" else (
+                label_risk(None, href=st.url) if st.kind == "navigate" else None)
+            if floor not in self.rules.approve_kinds:
+                floor = None
+            needs = st.approval or floor or ("host" if self.rules.host_needs_approval(obs.url) else None) \
                 or ("step" if self.mode == "strict" else None)
             if needs:
                 kind = needs
-                verdict = "auto" if self.mode == "auto" else "timeout" if self.approver is None else await self.approver(
-                    {"kind": kind, "title": APPROVAL_TEXT.get(kind, "Approval needed"), "detail": st.describe(),
-                     "step": i, "url": obs.url, "action": action.to_dict(), "options": ["approve", "reject"]})
+                if self.mode == "auto":  # same rule as Agent._ask: unattended runs cannot wave these through
+                    verdict = "timeout" if kind in ("login", "captcha", "injection") or (
+                        kind == "payment" and not self.rules.auto_payments) else "auto"
+                else:
+                    verdict = "timeout" if self.approver is None else await self.approver(
+                        {"kind": kind, "title": APPROVAL_TEXT.get(kind, "Approval needed"), "detail": st.describe(),
+                         "step": i, "url": obs.url, "action": action.to_dict(), "options": ["approve", "reject"]})
                 log.approval = f"{kind}:{verdict}"
                 if verdict not in ("approve", "auto"):
                     status = "rejected" if verdict == "reject" else "needs_user"
