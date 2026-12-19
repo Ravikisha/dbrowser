@@ -13,7 +13,7 @@ from dbrowser.decision import Answer, FakeDecisionClient
 from dbrowser.generative import SLOT_PROMPT, FakeLLM
 from dbrowser.server import create_app
 
-from .fakes import heuristic_policy, with_overrides
+from .fakes import with_overrides
 
 GOAL = "Search for laptop and add Laptop Pro 14 to cart"
 
@@ -23,9 +23,13 @@ def fake_llm():
         if prompt.startswith(SLOT_PROMPT):
             return {"query": "laptop"} if "laptop" in prompt else {"query": "phone"}
         # extraction: echo product rows from the page text
-        rows = [{"product": n, "price": "$999" if "Laptop" in n else "$599"}
-                for n in ("Laptop Pro 14", "Laptop Air 13", "Phone X") if n in prompt]
+        rows = [
+            {"product": n, "price": "$999" if "Laptop" in n else "$599"}
+            for n in ("Laptop Pro 14", "Laptop Air 13", "Phone X")
+            if n in prompt
+        ]
         return {"columns": ["product", "price"], "rows": rows}
+
     return FakeLLM(lambda p, s: Action("finish", answer="llm finished"), json_policy=json_policy)
 
 
@@ -49,8 +53,9 @@ def client_app(cfg, site_url):
 
 def test_workflow_record_and_zero_cost_replay(client_app, site_url):
     c = client_app
-    jid = c.post("/tasks", json={"goal": GOAL, "start_url": f"{site_url}/index.html", "max_steps": 4,
-                                 "browser": "playwright"}).json()["id"]
+    jid = c.post(
+        "/tasks", json={"goal": GOAL, "start_url": f"{site_url}/index.html", "max_steps": 4, "browser": "playwright"}
+    ).json()["id"]
     j = wait_job(c, jid)
     assert [s["action"]["kind"] for s in j["result"]["steps"]] == ["type", "click", "click", "click"]
     assert j["result"]["slots"] == {"query": "laptop"}  # pulled from the prompt
@@ -71,8 +76,9 @@ def test_workflow_record_and_zero_cost_replay(client_app, site_url):
 
 def test_workflow_replay_with_new_values_falls_back_on_drift(client_app, site_url):
     c = client_app
-    jid = c.post("/tasks", json={"goal": GOAL, "start_url": f"{site_url}/index.html", "max_steps": 4,
-                                 "browser": "playwright"}).json()["id"]
+    jid = c.post(
+        "/tasks", json={"goal": GOAL, "start_url": f"{site_url}/index.html", "max_steps": 4, "browser": "playwright"}
+    ).json()["id"]
     wait_job(c, jid)
     wf = c.post(f"/tasks/{jid}/save_workflow", json={"name": "buy"}).json()
     rid = c.post(f"/workflows/{wf['id']}/run", json={"browser": "playwright", "values": {"query": "phone"}}).json()["id"]
@@ -87,8 +93,15 @@ def test_approval_over_http(cfg, site_url):
     pay = Answer("choice", 0.9, choice="payment", probabilities={"payment": 0.9})
     app = create_app(cfg, FakeDecisionClient(with_overrides(risk_kind=pay)), fake_llm())
     with TestClient(app) as c:
-        jid = c.post("/tasks", json={"goal": "Add Laptop Pro 14 to cart", "browser": "playwright", "max_steps": 2,
-                                     "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014"}).json()["id"]
+        jid = c.post(
+            "/tasks",
+            json={
+                "goal": "Add Laptop Pro 14 to cart",
+                "browser": "playwright",
+                "max_steps": 2,
+                "start_url": f"{site_url}/product.html?name=Laptop%20Pro%2014",
+            },
+        ).json()["id"]
         j = wait_job(c, jid)
         assert j["status"] == "awaiting_approval"
         assert j["approval"]["title"].startswith("Confirm payment") and j["approval"]["options"] == ["approve", "reject"]
@@ -106,8 +119,16 @@ def test_extract_endpoint_and_task_extract_csv(client_app, site_url):
     assert [r["product"] for r in d["rows"]] == ["Laptop Pro 14", "Laptop Air 13"]
     assert d["csv"].splitlines()[0] == "product,price" and d["usage"]["llm_calls"] == 1
 
-    jid = c.post("/tasks", json={"goal": "Search for laptop", "start_url": f"{site_url}/index.html", "max_steps": 2,
-                                 "browser": "playwright", "extract": "products and prices"}).json()["id"]
+    jid = c.post(
+        "/tasks",
+        json={
+            "goal": "Search for laptop",
+            "start_url": f"{site_url}/index.html",
+            "max_steps": 2,
+            "browser": "playwright",
+            "extract": "products and prices",
+        },
+    ).json()["id"]
     j = wait_job(c, jid)
     assert j["result"]["data"]["rows"], j["result"]
     csv_text = c.get(f"/tasks/{jid}/data.csv").text
@@ -135,9 +156,19 @@ def test_schedule_runs_notifies_and_webhook(client_app, site_url):
 
     bad = c.post("/schedules", json={"name": "x", "goal": "y"})
     assert bad.status_code == 400  # needs a time rule
-    s = c.post("/schedules", json={"name": "laptop price", "goal": "Search for laptop", "browser": "playwright",
-                                   "start_url": f"{site_url}/index.html", "every_minutes": 0.01,
-                                   "extract": "products and prices", "notify": "always", "webhook": hook}).json()
+    s = c.post(
+        "/schedules",
+        json={
+            "name": "laptop price",
+            "goal": "Search for laptop",
+            "browser": "playwright",
+            "start_url": f"{site_url}/index.html",
+            "every_minutes": 0.01,
+            "extract": "products and prices",
+            "notify": "always",
+            "webhook": hook,
+        },
+    ).json()
     end = time.time() + 60
     while time.time() < end and len(c.get("/notifications").json()) < 2:
         time.sleep(0.3)
@@ -175,10 +206,16 @@ def test_clients_isolation_rules_and_stats(cfg, site_url):
         assert c.post("/admin/clients", json={"name": "evil"}, headers=HA).status_code == 403
         assert c.get("/health", headers=HA).json()["client"] == acme["id"]
 
-        ja = c.post("/tasks", headers=HA, json={"goal": GOAL, "start_url": f"{site_url}/index.html",
-                                                "max_steps": 4, "browser": "playwright"}).json()["id"]
-        jb = c.post("/tasks", headers=HB, json={"goal": GOAL, "start_url": f"{site_url}/index.html",
-                                                "max_steps": 4, "browser": "playwright"}).json()["id"]
+        ja = c.post(
+            "/tasks",
+            headers=HA,
+            json={"goal": GOAL, "start_url": f"{site_url}/index.html", "max_steps": 4, "browser": "playwright"},
+        ).json()["id"]
+        jb = c.post(
+            "/tasks",
+            headers=HB,
+            json={"goal": GOAL, "start_url": f"{site_url}/index.html", "max_steps": 4, "browser": "playwright"},
+        ).json()["id"]
         a = wait_job(c, ja, HA)
         b = wait_job(c, jb, HB)
         assert a["status"] in ("finished", "max_steps") and a["client"] == acme["id"]
@@ -213,12 +250,20 @@ def team_llm():
         if prompt.startswith(SLOT_PROMPT):
             return {"query": "phone"} if "phone" in prompt.lower() else {"query": "laptop"}
         if prompt.startswith(split_head):
-            return {"tasks": [{"goal": "Search for laptop and add Laptop Pro 14 to cart", "start_url": "", "collect": ""},
-                              {"goal": "Search for phone and add Phone X to cart", "start_url": "", "collect": ""}]}
+            return {
+                "tasks": [
+                    {"goal": "Search for laptop and add Laptop Pro 14 to cart", "start_url": "", "collect": ""},
+                    {"goal": "Search for phone and add Phone X to cart", "start_url": "", "collect": ""},
+                ]
+            }
         if prompt.startswith(merge_head):
-            return {"answer": "Both items were added.", "columns": ["item", "status"],
-                    "rows": [{"item": "Laptop Pro 14", "status": "added"}, {"item": "Phone X", "status": "added"}]}
+            return {
+                "answer": "Both items were added.",
+                "columns": ["item", "status"],
+                "rows": [{"item": "Laptop Pro 14", "status": "added"}, {"item": "Phone X", "status": "added"}],
+            }
         return {}
+
     return FakeLLM(lambda p, s: Action("finish", answer="llm finished"), json_policy=json_policy)
 
 
@@ -226,8 +271,9 @@ def test_team_splits_runs_in_parallel_and_merges(cfg, site_url):
     app = create_app(cfg, FakeDecisionClient(with_overrides()), team_llm())
     with TestClient(app) as c:
         # route members to the local shop: no start_url from the planner -> default start; patch via one-per-line
-        tid = c.post("/teams", json={"goal": f"Add laptop and phone to the cart at {site_url}", "browser": "playwright",
-                                     "mode": "auto"}).json()["id"]
+        tid = c.post(
+            "/teams", json={"goal": f"Add laptop and phone to the cart at {site_url}", "browser": "playwright", "mode": "auto"}
+        ).json()["id"]
         end = time.time() + 90
         while time.time() < end:
             t = c.get(f"/teams/{tid}").json()
@@ -262,14 +308,24 @@ def test_team_one_task_per_line_needs_no_planner_call(cfg, site_url):
 def test_auto_agents_routes_with_decision1(cfg, site_url):
     app = create_app(cfg, FakeDecisionClient(with_overrides()), team_llm())
     with TestClient(app) as c:
-        one = c.post("/tasks", json={"goal": "Search for laptop", "start_url": f"{site_url}/index.html",
-                                     "browser": "playwright", "agents": "auto", "max_steps": 2}).json()
+        one = c.post(
+            "/tasks",
+            json={
+                "goal": "Search for laptop",
+                "start_url": f"{site_url}/index.html",
+                "browser": "playwright",
+                "agents": "auto",
+                "max_steps": 2,
+            },
+        ).json()
         assert one["kind"] == "task"
-        many = c.post("/tasks", json={"goal": "Compare the laptop and the phone prices", "browser": "playwright",
-                                      "agents": "auto"}).json()
+        many = c.post(
+            "/tasks", json={"goal": "Compare the laptop and the phone prices", "browser": "playwright", "agents": "auto"}
+        ).json()
         assert many["kind"] == "team" and many["route"]["parallel"] >= 0.6
-        lines = c.post("/tasks", json={"goal": "Search for laptop\nSearch for phone", "browser": "playwright",
-                                       "agents": "auto"}).json()
+        lines = c.post(
+            "/tasks", json={"goal": "Search for laptop\nSearch for phone", "browser": "playwright", "agents": "auto"}
+        ).json()
         assert lines["kind"] == "team"  # several lines = several agents, no routing call needed
         forced = c.post("/tasks", json={"goal": "Search for laptop", "browser": "playwright", "agents": "many"}).json()
         assert forced["kind"] == "team"

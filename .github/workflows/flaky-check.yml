@@ -1,0 +1,27 @@
+name: Flaky check
+
+# Re-runs the browser tests several times to catch races that only show up now and then.
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  extension-x5:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          pip install -e ".[dev]"
+          python -m playwright install --with-deps chromium
+      - name: Run the extension tests 5 times
+        run: |
+          for i in 1 2 3 4 5; do
+            echo "::group::run $i"
+            xvfb-run -a python -m pytest -q tests/test_extension.py || exit 1
+            echo "::endgroup::"
+          done

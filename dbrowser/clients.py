@@ -48,8 +48,13 @@ class ClientRegistry:
                 c = Client(**d)
                 self._by_id[c.id] = c
         self.open_mode = not admin_token
-        self.local = Client(id="local", name="local", token=admin_token or "", admin=True,
-                            rules=self._by_id["local"].rules if "local" in self._by_id else {})
+        self.local = Client(
+            id="local",
+            name="local",
+            token=admin_token or "",
+            admin=True,
+            rules=self._by_id["local"].rules if "local" in self._by_id else {},
+        )
         self._by_id.pop("local", None)
 
     def _save(self) -> None:
@@ -70,8 +75,7 @@ class ClientRegistry:
         return None
 
     def create(self, name: str, admin: bool = False, rules: dict | None = None) -> Client:
-        c = Client(id=secrets.token_hex(4), name=name, token="dbc_" + secrets.token_urlsafe(24), admin=admin,
-                   rules=rules or {})
+        c = Client(id=secrets.token_hex(4), name=name, token="dbc_" + secrets.token_urlsafe(24), admin=admin, rules=rules or {})
         with self._lock:
             self._by_id[c.id] = c
             self._save()

@@ -28,8 +28,12 @@ SITE_PORT, API_PORT = 8765, 8012
 
 
 def http(method: str, url: str, body: dict | None = None) -> dict:
-    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"content-type": "application/json"})
+    req = urllib.request.Request(
+        url,
+        method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"content-type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read() or b"{}")
 
@@ -44,10 +48,26 @@ def compose(ffmpeg: str, videos: list[Path], out: Path) -> None:
         chains.append(
             f"[{i}:v]trim=start=1,setpts=PTS-STARTPTS,fps=10,scale=560:-1,crop=560:250:0:0,"
             f"tpad=stop_mode=clone:stop_duration=2,drawbox=x=0:y=0:w=iw:h=32:color=0x4126d8@0.92:t=fill,"
-            f"drawtext=fontfile='{font}':text='Tab {i + 1}  -  same window, own cursor':fontcolor=white:fontsize=17:x=12:y=7[v{i}]")
+            f"drawtext=fontfile='{font}':text='Tab {i + 1}  -  same window, own cursor':fontcolor=white:fontsize=17:x=12:y=7[v{i}]"
+        )
     stack = "".join(f"[v{i}]" for i in range(len(videos))) + f"hstack=inputs={len(videos)}[out]"
-    args += ["-filter_complex", ";".join(chains) + ";" + stack, "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-             "-crf", "24", "-preset", "slow", "-movflags", "+faststart", str(out)]
+    args += [
+        "-filter_complex",
+        ";".join(chains) + ";" + stack,
+        "-map",
+        "[out]",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-crf",
+        "24",
+        "-preset",
+        "slow",
+        "-movflags",
+        "+faststart",
+        str(out),
+    ]
     subprocess.run(args, check=True)
 
 
@@ -56,22 +76,41 @@ async def main(out: Path, ffmpeg: str) -> None:
 
     work = Path(tempfile.mkdtemp(prefix="dbtabs_"))
     vids = work / "video"
-    site = subprocess.Popen([sys.executable, "-m", "http.server", str(SITE_PORT), "--bind", "127.0.0.1",
-                             "--directory", str(ROOT / "examples" / "demo-shop")],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    srv = subprocess.Popen([sys.executable, "-m", "dbrowser.cli", "serve", "--port", str(API_PORT)], cwd=work,
-                           env=dict(os.environ, DB_SHOW="1"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    site = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "http.server",
+            str(SITE_PORT),
+            "--bind",
+            "127.0.0.1",
+            "--directory",
+            str(ROOT / "examples" / "demo-shop"),
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    srv = subprocess.Popen(
+        [sys.executable, "-m", "dbrowser.cli", "serve", "--port", str(API_PORT)],
+        cwd=work,
+        env=dict(os.environ, DB_SHOW="1"),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     try:
         for _ in range(60):
             try:
                 http("GET", f"http://127.0.0.1:{API_PORT}/health")
                 break
-            except Exception:  # noqa: BLE001
+            except Exception:
                 time.sleep(0.5)
         async with async_playwright() as pw:
             ctx = await pw.chromium.launch_persistent_context(
-                str(work / "profile"), headless=True, channel="chromium",
-                viewport={"width": 1280, "height": 720}, record_video_dir=str(vids),
+                str(work / "profile"),
+                headless=True,
+                channel="chromium",
+                viewport={"width": 1280, "height": 720},
+                record_video_dir=str(vids),
                 record_video_size={"width": 1280, "height": 720},
                 args=[f"--disable-extensions-except={EXT}", f"--load-extension={EXT}"],
             )
@@ -86,9 +125,13 @@ async def main(out: Path, ffmpeg: str) -> None:
             u = f"http://127.0.0.1:{SITE_PORT}/index.html"
             goal = "\n".join(
                 f"Open {u}, type '{q}' in the search box, search, open the {name} and add it to the cart"
-                for q, name in (("mouse", "Wireless Mouse"), ("keyboard", "Mechanical Keyboard"), ("hub", "USB-C Hub")))
-            team = http("POST", f"http://127.0.0.1:{API_PORT}/teams",
-                        {"goal": goal, "browser": "extension", "mode": "auto", "layout": "tabs", "max_agents": 3, "show": True})
+                for q, name in (("mouse", "Wireless Mouse"), ("keyboard", "Mechanical Keyboard"), ("hub", "USB-C Hub"))
+            )
+            team = http(
+                "POST",
+                f"http://127.0.0.1:{API_PORT}/teams",
+                {"goal": goal, "browser": "extension", "mode": "auto", "layout": "tabs", "max_agents": 3, "show": True},
+            )
             for _ in range(200):
                 t = http("GET", f"http://127.0.0.1:{API_PORT}/teams/{team['id']}")
                 if not t.get("live"):

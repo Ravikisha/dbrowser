@@ -20,8 +20,14 @@ def no_llm(p, s):
 
 
 def product_task(site_url, **kw):
-    return Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/product.html?name=Laptop%20Pro%2014",
-                success_text_contains="Added to cart: Laptop Pro 14", max_steps=4, auto_slots=False, **kw)
+    return Task(
+        goal="Add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/product.html?name=Laptop%20Pro%2014",
+        success_text_contains="Added to cart: Laptop Pro 14",
+        max_steps=4,
+        auto_slots=False,
+        **kw,
+    )
 
 
 async def test_payment_step_waits_for_approval_and_runs(driver, cfg, site_url):
@@ -61,8 +67,7 @@ async def test_approved_steps_never_cached(driver, cfg, site_url, tmp_path):
     async def approver(req):
         return "approve"
 
-    agent = Agent(driver, FakeDecisionClient(with_overrides(risk_kind=PAY)), FakeLLM(no_llm), cfg, cache=cache,
-                  approver=approver)
+    agent = Agent(driver, FakeDecisionClient(with_overrides(risk_kind=PAY)), FakeLLM(no_llm), cfg, cache=cache, approver=approver)
     assert (await agent.run(product_task(site_url))).status == "success"
     assert len(cache) == 0
 
@@ -82,8 +87,13 @@ async def test_login_pauses_until_user_continues(driver, cfg, site_url):
         await driver.page.goto(f"{site_url}/product.html?name=Laptop%20Pro%2014")
         return "continue"
 
-    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/login.html", auto_slots=False,
-             success_text_contains="Added to cart: Laptop Pro 14", max_steps=5)
+    t = Task(
+        goal="Add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/login.html",
+        auto_slots=False,
+        success_text_contains="Added to cart: Laptop Pro 14",
+        max_steps=5,
+    )
     agent = Agent(driver, FakeDecisionClient(with_overrides(risk_kind=kind)), FakeLLM(no_llm), cfg, approver=approver)
     res = await agent.run(t)
     assert asked[0]["kind"] == "login" and asked[0]["options"] == ["continue", "reject"]
@@ -128,8 +138,7 @@ async def test_select_from_known_value_without_extra_call(driver, cfg, site_url)
         return Answer("choice", 0.95, choice=key)
 
     dec = FakeDecisionClient(with_overrides(target=pick_select))
-    t = Task(goal="Set quantity", start_url=f"{site_url}/product.html?name=X", slots={"qty": "3"}, max_steps=1,
-             auto_slots=False)
+    t = Task(goal="Set quantity", start_url=f"{site_url}/product.html?name=X", slots={"qty": "3"}, max_steps=1, auto_slots=False)
     res = await Agent(driver, dec, FakeLLM(no_llm), cfg).run(t)
     assert res.steps[0].action["kind"] == "select" and res.steps[0].action["option"] == "3"
     assert res.steps[0].slot_key == "qty"
@@ -145,16 +154,26 @@ async def test_select_by_decision_option_question(driver, cfg, site_url):
     dec = FakeDecisionClient(with_overrides(target=pick_select))
     t = Task(goal="Set quantity to 2", start_url=f"{site_url}/product.html?name=X", max_steps=1, auto_slots=False)
     res = await Agent(driver, dec, FakeLLM(no_llm), cfg).run(t)
-    assert res.steps[0].action == {"kind": "select", "ref": res.steps[0].action["ref"], "option": "2",
-                                   "direction": "down", "source": "decision", "confidence": 0.9}
+    assert res.steps[0].action == {
+        "kind": "select",
+        "ref": res.steps[0].action["ref"],
+        "option": "2",
+        "direction": "down",
+        "source": "decision",
+        "confidence": 0.9,
+    }
     assert len(dec.requests) == 2
     assert await driver.page.eval_on_selector("#qty", "e => e.value") == "2"
 
 
 async def test_auto_slots_from_prompt(driver, cfg, site_url):
     llm = FakeLLM(no_llm, json_policy=lambda p: {"query": "laptop"} if p.startswith(SLOT_PROMPT) else {})
-    t = Task(goal="Search the shop for laptop and add Laptop Pro 14 to cart", start_url=f"{site_url}/index.html",
-             success_text_contains="Added to cart: Laptop Pro 14", max_steps=6)
+    t = Task(
+        goal="Search the shop for laptop and add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/index.html",
+        success_text_contains="Added to cart: Laptop Pro 14",
+        max_steps=6,
+    )
     res = await Agent(driver, FakeDecisionClient(with_overrides()), llm, cfg).run(t)
     assert res.slots == {"query": "laptop"}
     assert res.status == "success", res.to_dict()
@@ -192,9 +211,15 @@ async def test_strict_mode_asks_before_every_action(driver, cfg, site_url):
         asked.append(req["kind"])
         return "approve"
 
-    t = Task(goal="Search for laptop and add Laptop Pro 14 to cart", start_url=f"{site_url}/index.html",
-             slots={"query": "laptop"}, success_text_contains="Added to cart: Laptop Pro 14", max_steps=6,
-             auto_slots=False, mode="strict")
+    t = Task(
+        goal="Search for laptop and add Laptop Pro 14 to cart",
+        start_url=f"{site_url}/index.html",
+        slots={"query": "laptop"},
+        success_text_contains="Added to cart: Laptop Pro 14",
+        max_steps=6,
+        auto_slots=False,
+        mode="strict",
+    )
     res = await Agent(driver, FakeDecisionClient(with_overrides()), FakeLLM(no_llm), cfg, approver=approver).run(t)
     assert res.status == "success" and asked == ["step"] * 4
     assert all(s.approval == "step:approve" for s in res.steps)
@@ -204,8 +229,14 @@ async def test_auto_mode_never_asks(driver, cfg, site_url):
     async def approver(req):
         raise AssertionError("auto mode must not ask")
 
-    agent = Agent(driver, FakeDecisionClient(with_overrides(risk_kind=PAY)), FakeLLM(no_llm), cfg, approver=approver,
-                  rules=SiteRules(auto_payments=True))
+    agent = Agent(
+        driver,
+        FakeDecisionClient(with_overrides(risk_kind=PAY)),
+        FakeLLM(no_llm),
+        cfg,
+        approver=approver,
+        rules=SiteRules(auto_payments=True),
+    )
     res = await agent.run(product_task(site_url, mode="auto"))
     assert res.status == "success" and res.steps[0].approval == "payment:auto"
 
@@ -224,10 +255,8 @@ async def test_auto_mode_stops_at_login_without_waiting(driver, cfg, site_url):
     async def approver(req):
         raise AssertionError("auto mode must not ask")
 
-    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/login.html", auto_slots=False, max_steps=3,
-             mode="auto")
-    res = await Agent(driver, FakeDecisionClient(with_overrides(risk_kind=LOGIN)), FakeLLM(no_llm), cfg,
-                      approver=approver).run(t)
+    t = Task(goal="Add Laptop Pro 14 to cart", start_url=f"{site_url}/login.html", auto_slots=False, max_steps=3, mode="auto")
+    res = await Agent(driver, FakeDecisionClient(with_overrides(risk_kind=LOGIN)), FakeLLM(no_llm), cfg, approver=approver).run(t)
     assert res.status == "needs_user" and "auto mode doesn't wait" in res.answer
 
 
@@ -271,10 +300,16 @@ async def test_parallel_fill_one_decision_call_actions_overlap(driver, cfg, site
     real_type, real_select = driver.type, driver.select
 
     async def slow_type(ref, text, submit=False):
-        t0 = _t.perf_counter(); await asyncio.sleep(0.3); await real_type(ref, text, submit); spans.append((t0, _t.perf_counter()))
+        t0 = _t.perf_counter()
+        await asyncio.sleep(0.3)
+        await real_type(ref, text, submit)
+        spans.append((t0, _t.perf_counter()))
 
     async def slow_select(ref, option):
-        t0 = _t.perf_counter(); await asyncio.sleep(0.3); await real_select(ref, option); spans.append((t0, _t.perf_counter()))
+        t0 = _t.perf_counter()
+        await asyncio.sleep(0.3)
+        await real_select(ref, option)
+        spans.append((t0, _t.perf_counter()))
 
     driver.type, driver.select = slow_type, slow_select
     cursors_seen = []
@@ -282,13 +317,21 @@ async def test_parallel_fill_one_decision_call_actions_overlap(driver, cfg, site
 
     async def spy_hl(*a, **k):
         await real_hl(*a, **k)
-        cursors_seen.append(await driver.page.evaluate(
-            "() => document.querySelector('.__db_hl') ? document.querySelector('.__db_hl').shadowRoot.querySelectorAll('.cur').length : 0"))
+        cursors_seen.append(
+            await driver.page.evaluate(
+                "() => document.querySelector('.__db_hl') ? document.querySelector('.__db_hl').shadowRoot.querySelectorAll('.cur').length : 0"
+            )
+        )
 
     driver.highlight = spy_hl
     dec = FakeDecisionClient(with_overrides())
-    t = Task(goal="Create an account", start_url=f"{site_url}/form.html", max_steps=1, auto_slots=False,
-             slots={"first_name": "Ravi", "last_name": "K", "email": "r@example.com", "city": "Pune"})
+    t = Task(
+        goal="Create an account",
+        start_url=f"{site_url}/form.html",
+        max_steps=1,
+        auto_slots=False,
+        slots={"first_name": "Ravi", "last_name": "K", "email": "r@example.com", "city": "Pune"},
+    )
     res = await Agent(driver, dec, FakeLLM(no_llm), cfg).run(t)
     step = res.steps[0]
     assert step.action["kind"] == "fill_many" and len(step.action["fields"]) == 4
@@ -303,8 +346,13 @@ async def test_parallel_fill_one_decision_call_actions_overlap(driver, cfg, site
 async def test_parallel_fill_is_recorded_as_replayable_steps(driver, cfg, site_url):
     from dbrowser.workflows import Workflow
 
-    t = Task(goal="Create an account", start_url=f"{site_url}/form.html", max_steps=1, auto_slots=False,
-             slots={"first_name": "Ravi", "last_name": "K", "email": "r@example.com", "city": "Pune"})
+    t = Task(
+        goal="Create an account",
+        start_url=f"{site_url}/form.html",
+        max_steps=1,
+        auto_slots=False,
+        slots={"first_name": "Ravi", "last_name": "K", "email": "r@example.com", "city": "Pune"},
+    )
     res = await Agent(driver, FakeDecisionClient(with_overrides()), FakeLLM(no_llm), cfg).run(t)
     wf = Workflow.from_result("signup", t.goal, res.to_dict())
     assert [s.kind for s in wf.steps] == ["type", "type", "type", "select"]

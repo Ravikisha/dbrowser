@@ -1,0 +1,29 @@
+site_name: dbrowser
+site_description: AI browser agent and MCP server that costs a fraction of a cent per task.
+site_url: https://ravikisha.github.io/dbrowser/
+repo_url: https://github.com/Ravikisha/dbrowser
+repo_name: Ravikisha/dbrowser
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: deep purple
+      accent: teal
+    - scheme: slate
+      primary: deep purple
+      accent: teal
+  features: [navigation.sections, content.code.copy, search.highlight]
+nav:
+  - Home: index.md
+  - Guides:
+      - Pluggable decision models: pluggable-decision.md
+      - Doctor: doctor.md
+      - Finish verification: finish-verification.md
+      - Docker: docker.md
+      - Releasing: releasing.md
+  - Benchmarks: benchmarks.md
+  - Security:
+      - Threat model: threat-model.md
+  - Reference:
+      - Recipes: https://github.com/Ravikisha/dbrowser/tree/main/examples/recipes
+      - Changelog: https://github.com/Ravikisha/dbrowser/blob/main/CHANGELOG.md

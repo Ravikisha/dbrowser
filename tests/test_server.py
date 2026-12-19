@@ -11,8 +11,12 @@ from .fakes import heuristic_policy
 
 def test_http_api_runs_batch_in_parallel(cfg, site_url):
     app = create_app(cfg, FakeDecisionClient(heuristic_policy), FakeLLM(lambda p, s: None), max_contexts=3)
-    body = {"goal": "Search for laptop and add Laptop Pro 14 to cart", "start_url": f"{site_url}/index.html",
-            "slots": {"query": "laptop"}, "max_steps": 4}
+    body = {
+        "goal": "Search for laptop and add Laptop Pro 14 to cart",
+        "start_url": f"{site_url}/index.html",
+        "slots": {"query": "laptop"},
+        "max_steps": 4,
+    }
     with TestClient(app) as c:
         assert c.get("/health").json()["ok"]
         ids = [j["id"] for j in c.post("/tasks/batch", json=[body] * 3).json()]

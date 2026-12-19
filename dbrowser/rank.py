@@ -14,8 +14,16 @@ _STOP = set(
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 ROLE_PRIOR = {
-    "textbox": 0.6, "searchbox": 0.8, "combobox": 0.5, "button": 0.4, "link": 0.2,
-    "checkbox": 0.3, "radio": 0.3, "tab": 0.3, "menuitem": 0.3, "option": 0.2,
+    "textbox": 0.6,
+    "searchbox": 0.8,
+    "combobox": 0.5,
+    "button": 0.4,
+    "link": 0.2,
+    "checkbox": 0.3,
+    "radio": 0.3,
+    "tab": 0.3,
+    "menuitem": 0.3,
+    "option": 0.2,
 }
 
 
@@ -85,7 +93,7 @@ def split_by_score(elements: list[Element], goal: str, k1: int, k2: int) -> tupl
     ranked = sorted(enumerate(elements), key=lambda p: (-score(p[1], gt), p[0]))
     order = {e.id: i for i, e in enumerate(elements)}
     first = sorted((e for _, e in ranked[:k1]), key=lambda e: order[e.id])
-    rest = sorted((e for _, e in ranked[k1:k1 + k2]), key=lambda e: order[e.id])
+    rest = sorted((e for _, e in ranked[k1 : k1 + k2]), key=lambda e: order[e.id])
     return first, rest
 
 

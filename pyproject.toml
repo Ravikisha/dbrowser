@@ -1,6 +1,6 @@
 [project]
 name = "dbrowser"
-version = "0.2.0"
+version = "0.3.0"
 description = "AI browser agent and MCP server that costs a fraction of a cent per task: a small decision model picks each click, a large LLM is only the fallback."
 readme = "README.md"
 license = { text = "MIT" }
@@ -29,6 +29,9 @@ dependencies = [
     "mcp>=2.0",
 ]
 
+[project.scripts]
+dbrowser = "dbrowser.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/Ravikisha/dbrowser"
 Source = "https://github.com/Ravikisha/dbrowser"
@@ -38,11 +41,19 @@ Changelog = "https://github.com/Ravikisha/dbrowser/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
-[tool.setuptools.packages.find]
-include = ["dbrowser*"]
+# The Chrome extension lives in extension/ in the repo and ships in the wheel as the top-level
+# package "dbrowser_extension" (see dbrowser/paths.py for how it is located at runtime).
+[tool.setuptools]
+packages = ["dbrowser", "dbrowser.browser", "dbrowser_extension", "dbrowser_extension.panel", "dbrowser_extension.panel.assets"]
+
+[tool.setuptools.package-dir]
+dbrowser_extension = "extension"
 
 [tool.setuptools.package-data]
 dbrowser = ["browser/*.js"]
+dbrowser_extension = ["*.json", "*.js", "*.png"]
+"dbrowser_extension.panel" = ["*.html"]
+"dbrowser_extension.panel.assets" = ["*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

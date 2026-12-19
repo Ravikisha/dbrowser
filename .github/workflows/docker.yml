@@ -1,0 +1,62 @@
+﻿name: Docker
+
+on:
+  pull_request:
+    paths: ["Dockerfile", "docker-compose.yml", ".dockerignore", "pyproject.toml", "dbrowser/**", "extension/**", ".github/workflows/docker.yml"]
+  push:
+    tags: ["v*"]
+
+env:
+  IMAGE: ghcr.io/ravikisha/dbrowser
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to ghcr.io
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' }}
+      - name: Build (pull requests, no push)
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: dbrowser:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test the image
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm dbrowser:ci --version
+          # Without DB_API_TOKEN the container must refuse to start, with a clear message.
+          if docker run --rm dbrowser:ci serve --host 0.0.0.0 2>err.txt; then echo "expected failure"; exit 1; fi
+          grep -q "DB_API_TOKEN" err.txt
+      - name: Build and push (version tags)
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

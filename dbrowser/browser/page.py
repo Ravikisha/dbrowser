@@ -46,6 +46,14 @@ class ActionError(Exception):
     pass
 
 
+async def bounded(aw, seconds: float, what: str):
+    """Await with a deadline and a message that says what hung (page.evaluate has no timeout of its own)."""
+    try:
+        return await asyncio.wait_for(aw, seconds)
+    except TimeoutError:
+        raise ActionError(f"{what} did not finish within {seconds:g}s (page busy, hung script or a blocking dialog)") from None
+
+
 class PageDriver:
     def __init__(self, page: Page, cfg: Config):
         self.page = page
@@ -69,7 +77,11 @@ class PageDriver:
     async def settle(self) -> None:
         try:
             await self.page.wait_for_load_state("domcontentloaded", timeout=self.cfg.settle_cap_ms * 3)
-            await self.page.evaluate(_SETTLE_JS, [self.cfg.settle_quiet_ms, self.cfg.settle_cap_ms])
+            await bounded(
+                self.page.evaluate(_SETTLE_JS, [self.cfg.settle_quiet_ms, self.cfg.settle_cap_ms]),
+                self.cfg.settle_cap_ms / 1000 * 3 + 5,
+                "waiting for the page to settle",
+            )
         except Exception:
             # Navigation mid-evaluate destroys the context; one more short wait is enough.
             try:
@@ -78,13 +90,15 @@ class PageDriver:
                 pass
 
     async def observe(self) -> Observation:
+        last: Exception | None = None
         for _ in range(3):
             try:
-                raw = await self.page.evaluate(_EXTRACTOR)
+                raw = await bounded(self.page.evaluate(_EXTRACTOR), 20, "reading the page")
                 return Observation.from_raw(raw)
-            except Exception:
+            except Exception as e:
+                last = e
                 await self.settle()
-        raise ActionError("could not extract page state")
+        raise ActionError(f"could not extract page state: {last}")
 
     async def screenshot(self, clip: tuple[int, int, int, int] | None = None) -> bytes:
         """JPEG screenshot, downscaled. Note: on Gemini, image *token* cost is set by the
@@ -107,12 +121,24 @@ class PageDriver:
         """Watch mode: a cursor glides to the target and shows what it is about to do.
         cid names extra cursors working on the same page at the same time (helpers get the next colours)."""
         try:
-            await self.page.evaluate(CURSOR_JS)
+            await bounded(self.page.evaluate(CURSOR_JS), 10, "drawing the cursor")
             n = int(cid[1:]) if cid and cid[1:].isdigit() else 0
-            pos = await self.page.evaluate("o => window.__dbCursor(o)", {
-                "ref": ref, "label": label, "kind": kind, "travel_ms": ms, "cid": cid or "main",
-                "from": None if cid else self._cursor_pos,
-                "color": CURSOR_COLORS[(id(self.page) + n) % len(CURSOR_COLORS)]})
+            pos = await bounded(
+                self.page.evaluate(
+                    "o => window.__dbCursor(o)",
+                    {
+                        "ref": ref,
+                        "label": label,
+                        "kind": kind,
+                        "travel_ms": ms,
+                        "cid": cid or "main",
+                        "from": None if cid else self._cursor_pos,
+                        "color": CURSOR_COLORS[(id(self.page) + n) % len(CURSOR_COLORS)],
+                    },
+                ),
+                10 + ms / 1000,
+                "moving the cursor",
+            )
             if not cid:
                 self._cursor_pos = pos
         except Exception:
@@ -154,7 +180,7 @@ class PageDriver:
             await loc.select_option(label=option, timeout=5000)
         except Exception:
             labels = await loc.evaluate("el => Array.from(el.options).map(o => o.text.trim())")
-            match = next((l for l in labels if option.strip().lower() in l.lower()), None)
+            match = next((lb for lb in labels if option.strip().lower() in lb.lower()), None)
             if match is None:
                 await loc.select_option(value=option, timeout=5000)
             else:

@@ -28,3 +28,7 @@ bench_results.csv
 Thumbs.db
 .idea/
 .vscode/
+build/
+
+# docs build
+site/

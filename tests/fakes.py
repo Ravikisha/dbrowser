@@ -19,6 +19,8 @@ def _goal_and_slots(inputs: list[dict]) -> tuple[str, dict[str, str]]:
 def heuristic_policy(inputs: list[dict], questions: dict[str, Question]) -> dict[str, Answer]:
     if "TASK:" not in inputs[0].get("text", ""):  # e.g. workflow re-find prompt: say "no match"
         return {k: Answer("choice", 0.9, choice="none") for k in questions}
+    if set(questions) == {"verified"}:  # finish verifier: by default the page proves nothing
+        return {"verified": Answer("noul", 0.95, yes=0.05)}
     goal, slots = _goal_and_slots(inputs)
     gt = {_stem(t) for t in tokens(goal)}
     out: dict[str, Answer] = {
@@ -73,13 +75,22 @@ def field_policy(inputs, questions):
 def route_policy(inputs, questions):
     text = inputs[0]["text"].lower()
     par = any(w in text for w in (" and ", ",")) and "compare" in text
-    return {"route": Answer("choice", 0.9, choice="parallel" if par else "single",
-                            probabilities={"parallel": 0.9 if par else 0.1, "single": 0.1 if par else 0.9})}
+    return {
+        "route": Answer(
+            "choice",
+            0.9,
+            choice="parallel" if par else "single",
+            probabilities={"parallel": 0.9 if par else 0.1, "single": 0.1 if par else 0.9},
+        )
+    }
 
 
 def with_overrides(**over):
     """heuristic_policy, but force some answers, e.g. risk_kind=Answer(...)."""
+
     def policy(inputs, questions):
+        if set(questions) == {"verified"}:
+            return {"verified": Answer("noul", 0.95, yes=0.05)}
         if "route" in questions and len(questions) == 1:
             return route_policy(inputs, questions)
         if questions and all(k.startswith("f") and k[1:].isdigit() for k in questions):
@@ -90,4 +101,5 @@ def with_overrides(**over):
         for k, v in over.items():
             a[k] = v(inputs, questions) if callable(v) else v
         return a
+
     return policy

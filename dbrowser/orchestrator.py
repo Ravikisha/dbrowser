@@ -22,8 +22,16 @@ from .workflows import Replayer, Workflow
 
 
 class Orchestrator:
-    def __init__(self, cfg: Config, pool: BrowserPool, decision: DecisionBackend, llm: LLMBackend | None,
-                 cache: ReplayCache | None = None, hub: ExtensionHub | None = None, max_ext_tasks: int = 4):
+    def __init__(
+        self,
+        cfg: Config,
+        pool: BrowserPool,
+        decision: DecisionBackend,
+        llm: LLMBackend | None,
+        cache: ReplayCache | None = None,
+        hub: ExtensionHub | None = None,
+        max_ext_tasks: int = 4,
+    ):
         self.cfg, self.pool, self.decision, self.llm, self.cache, self.hub = cfg, pool, decision, llm, cache, hub
         self._ext_sems: dict[int, asyncio.Semaphore] = {}
         self._max_ext = max_ext_tasks
@@ -34,11 +42,22 @@ class Orchestrator:
             return "extension" if hub is not None and hub.connected else "playwright"
         return browser
 
-    async def run_task(self, task: Task, trace: bool = True, on_step=None, browser: str = "playwright",
-                       tab_id: int | None = None, on_tab=None, hub: ExtensionHub | None = None,
-                       rules: SiteRules | None = None, approver=None, extract: str | None = None,
-                       workflow: Workflow | None = None, values: dict | None = None,
-                       tile: dict | None = None) -> TaskResult:
+    async def run_task(
+        self,
+        task: Task,
+        trace: bool = True,
+        on_step=None,
+        browser: str = "playwright",
+        tab_id: int | None = None,
+        on_tab=None,
+        hub: ExtensionHub | None = None,
+        rules: SiteRules | None = None,
+        approver=None,
+        extract: str | None = None,
+        workflow: Workflow | None = None,
+        values: dict | None = None,
+        tile: dict | None = None,
+    ) -> TaskResult:
         """Agent run (or workflow replay when `workflow` is given), then optional data extraction.
         on_step(step_log, usage) after every step; on_tab(tab_id) once the extension tab is known."""
         hub = hub or self.hub
@@ -62,34 +81,49 @@ class Orchestrator:
                 return res
         async with self.pool.context() as ctx:
             page = await ctx.new_page()
-            return await self._run(PageDriver(page, cfg), task, start, cfg, trace, on_step, rules, approver, extract,
-                                   workflow, values)
+            return await self._run(
+                PageDriver(page, cfg), task, start, cfg, trace, on_step, rules, approver, extract, workflow, values
+            )
 
-    async def _run(self, driver, task: Task, start: str | None, cfg: Config, trace: bool, on_step, rules, approver,
-                   extract, workflow, values) -> TaskResult:
+    async def _run(
+        self, driver, task: Task, start: str | None, cfg: Config, trace: bool, on_step, rules, approver, extract, workflow, values
+    ) -> TaskResult:
         ledger = Ledger(cfg.prices)
         step_cb = (lambda log: on_step(log, ledger.summary())) if on_step else None
         try:
             if workflow is not None:
                 res = await Replayer(driver, self.decision, self.llm, cfg, ledger, rules, approver, step_cb, task.mode).run(
-                    workflow, values, task_id=task.id, start_url=start)
+                    workflow, values, task_id=task.id, start_url=start
+                )
             else:
-                agent = Agent(driver, self.decision, self.llm, cfg, ledger, self.cache,
-                              trace_path=Path(cfg.trace_dir) / f"{task.id}.jsonl" if trace else None,
-                              on_step=step_cb, rules=rules, approver=approver)
+                agent = Agent(
+                    driver,
+                    self.decision,
+                    self.llm,
+                    cfg,
+                    ledger,
+                    self.cache,
+                    trace_path=Path(cfg.trace_dir) / f"{task.id}.jsonl" if trace else None,
+                    on_step=step_cb,
+                    rules=rules,
+                    approver=approver,
+                )
                 res = await agent.run(dataclasses.replace(task, start_url=start))
         except asyncio.CancelledError:
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return TaskResult(task.id, "error", f"{type(e).__name__}: {e}", [], ledger.summary(), 0.0)
         if extract and self.llm is not None and res.status in ("finished", "success", "max_steps"):
             try:
                 data, jr = await extract_rows(driver, self.llm, extract)
-                ledger.record(CallRecord("llm", self.llm.model, jr.input_tokens, 0, jr.cached_tokens, jr.output_tokens,
-                                         jr.latency_ms, step=-2))
+                ledger.record(
+                    CallRecord(
+                        "llm", self.llm.model, jr.input_tokens, 0, jr.cached_tokens, jr.output_tokens, jr.latency_ms, step=-2
+                    )
+                )
                 data["csv"] = to_csv(data["columns"], data["rows"])
                 res.data = data
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 res.data = {"error": f"{type(e).__name__}: {e}"}
             res.usage = ledger.summary()
         return res

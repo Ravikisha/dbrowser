@@ -1,0 +1,12 @@
+{"id": "mouse_open", "goal": "Search the shop for mouse and open the Wireless Mouse", "start_url": "{site}/index.html", "success_url_contains": "wireless-mouse", "max_steps": 8}
+{"id": "mouse_cart", "goal": "Search the shop for mouse and add the Wireless Mouse to the cart", "start_url": "{site}/index.html", "success_text_contains": "Added to cart", "max_steps": 8}
+{"id": "keyboard_cart", "goal": "Search the shop for keyboard and add the Mechanical Keyboard to the cart", "start_url": "{site}/index.html", "success_text_contains": "Added to cart", "max_steps": 8}
+{"id": "hub_cart", "goal": "Search the shop for hub and add the USB-C Hub to the cart", "start_url": "{site}/index.html", "success_text_contains": "Added to cart", "max_steps": 8}
+{"id": "laptop_air_open", "goal": "Search the shop for laptop and open the Laptop Air 13", "start_url": "{site}/index.html", "success_url_contains": "laptop-air-13", "max_steps": 8}
+{"id": "stand_open", "goal": "Open the Laptop Stand from the home page", "start_url": "{site}/index.html", "success_url_contains": "laptop-stand", "max_steps": 6}
+{"id": "pro_cart_from_home", "goal": "Add the Laptop Pro 14 to the cart without using search", "start_url": "{site}/index.html", "success_text_contains": "Added to cart", "max_steps": 8}
+{"id": "cart_then_open", "goal": "Add the Wireless Mouse to the cart and then open the cart page", "start_url": "{site}/index.html", "success_text_contains": "Total", "max_steps": 10}
+{"id": "price_hub", "goal": "What is the price of the USB-C Hub?", "start_url": "{site}/index.html", "max_steps": 6}
+{"id": "price_keyboard", "goal": "What is the price of the Mechanical Keyboard?", "start_url": "{site}/index.html", "max_steps": 6}
+{"id": "signup", "goal": "Open the Newsletter page, fill in the form and join the list", "start_url": "{site}/index.html", "slots": {"first_name": "Ada", "email": "ada@example.com", "city": "London"}, "success_text_contains": "Welcome Ada from London", "max_steps": 8}
+{"id": "signup_direct", "goal": "Fill in the sign-up form and join the list", "start_url": "{site}/signup.html", "slots": {"first_name": "Grace", "email": "grace@example.com", "city": "Boston"}, "success_text_contains": "Welcome Grace from Boston", "max_steps": 6}
