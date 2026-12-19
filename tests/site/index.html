@@ -1,0 +1,21 @@
+<!doctype html><html><head><title>Demo Shop</title></head><body>
+<nav><a href="index.html">Home</a> <a href="about.html">About</a> <a href="#contact">Contact</a> <a href="cart.html">Cart</a></nav>
+<h1>Demo Shop</h1>
+<form id="f" onsubmit="event.preventDefault(); go();">
+  <input id="q" type="search" placeholder="Search products" aria-label="Search products">
+  <button type="submit">Search</button>
+</form>
+<div style="display:none"><button>Hidden button</button></div>
+<button style="visibility:hidden">Invisible button</button>
+<div style="position:relative;height:40px">
+  <button id="under" style="position:absolute;top:0;left:0">Covered button</button>
+  <div style="position:absolute;top:0;left:0;width:300px;height:40px;background:#fff"></div>
+</div>
+<div id="host"></div>
+<p style="margin-top:1500px"><a href="about.html">Footer about link</a></p>
+<script>
+function go(){ location.href = 'results.html?q=' + encodeURIComponent(document.getElementById('q').value); }
+const sr = document.getElementById('host').attachShadow({mode:'open'});
+sr.innerHTML = '<button>Shadow newsletter</button>';
+</script>
+</body></html>

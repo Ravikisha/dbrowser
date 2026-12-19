@@ -1,0 +1,5 @@
+{"id": "shop_laptop", "goal": "Search the shop for laptop and add Laptop Pro 14 to the cart", "start_url": "{site}/index.html", "success_text_contains": "Added to cart: Laptop Pro 14", "max_steps": 8}
+{"id": "shop_phone", "goal": "Search the shop for phone and add Phone X to the cart", "start_url": "{site}/index.html", "success_text_contains": "Added to cart: Phone X", "max_steps": 8}
+{"id": "price_lookup", "goal": "What is the price of Laptop Pro 14?", "start_url": "{site}/product.html?name=Laptop%20Pro%2014", "max_steps": 5}
+{"id": "signup_form", "goal": "Create an account with first name Ravi, last name Kishan, email ravi@example.com, city Pune", "start_url": "{site}/form.html", "success_text_contains": "Welcome Ravi from Pune", "max_steps": 6}
+{"id": "news_comments", "goal": "Open the comments of the story about the image model", "start_url": "{site}/list.html", "success_url_contains": "c2.html", "max_steps": 4}

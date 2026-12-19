@@ -1,0 +1,11 @@
+variant,task,repeat,status,success,steps,decision_calls,llm_calls,input_tokens,output_tokens,image_tokens,cost_usd,wall_s,cheap_steps
+full,shop_laptop,0,success,1,3,3,2,3637,82,0,0.000735,7.58,2
+full,shop_phone,0,success,1,4,4,1,3877,13,0,0.000445,6.6,4
+full,price_lookup,0,finished,1,1,1,2,1105,37,0,0.000245,2.38,1
+full,signup_form,0,success,1,2,2,1,1941,45,0,0.000333,4.62,2
+full,news_comments,0,success,1,1,1,1,1071,1,0,0.000134,7.35,1
+llm_only,shop_laptop,0,success,1,3,0,4,2309,252,0,0.001323,10.79,0
+llm_only,shop_phone,0,success,1,3,0,4,2237,207,0,0.001189,10.17,0
+llm_only,price_lookup,0,finished,1,2,0,2,862,34,0,0.000344,14.48,0
+llm_only,signup_form,0,max_steps,0,6,0,5,3444,315,0,0.001821,35.47,0
+llm_only,news_comments,0,success,1,1,0,2,874,109,0,0.000535,12.74,0

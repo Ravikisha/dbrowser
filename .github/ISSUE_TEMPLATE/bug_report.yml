@@ -1,0 +1,38 @@
+name: Bug report
+description: Something did not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Remove private page content, tokens and keys** from anything you paste (traces and screenshots can contain them).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you ask it to do, what did you expect, and what did it do?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The task text, start URL, and the command or panel steps. A public page is best.
+    validations:
+      required: true
+  - type: textarea
+    id: trace
+    attributes:
+      label: Trace or log (optional)
+      description: The relevant lines from `traces/<task>.jsonl` or the server log.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: dbrowser version
+      description: From `pyproject.toml`, or the commit hash.
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Python version, Chrome version, how you run it (extension, CLI, MCP, Docker).

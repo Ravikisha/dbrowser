@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "dbrowser": {
+      "command": "/path/to/dbrowser/.venv/bin/python",
+      "args": ["-m", "dbrowser.cli", "mcp"],
+      "env": { "DB_SERVER": "http://127.0.0.1:8000" }
+    }
+  }
+}

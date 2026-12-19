@@ -1,0 +1,3 @@
+{"id": "wiki_lovelace", "goal": "Search Wikipedia for Ada Lovelace and open her article", "start_url": "https://en.wikipedia.org/wiki/Main_Page", "success_url_contains": "Ada_Lovelace", "max_steps": 8}
+{"id": "wiki_turing_born", "goal": "On Wikipedia, find in which year Alan Turing was born", "start_url": "https://en.wikipedia.org/wiki/Main_Page", "success_text_contains": "1912", "max_steps": 8}
+{"id": "hn_top", "goal": "What is the title of the top story on Hacker News right now?", "start_url": "https://news.ycombinator.com", "max_steps": 5}

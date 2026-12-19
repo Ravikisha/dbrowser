@@ -1,0 +1,10 @@
+variant,task,repeat,status,success,steps,decision_calls,llm_calls,input_tokens,output_tokens,image_tokens,cost_usd,wall_s,cheap_steps
+full,wiki_lovelace,0,success,1,2,3,2,9641,75,0,0.001698,14.09,1
+full,wiki_turing_born,0,success,1,1,1,1,1846,14,0,0.000244,5.45,1
+full,hn_top,0,finished,1,1,1,1,1447,1,0,0.000172,10.63,1
+none,wiki_lovelace,0,success,1,2,2,2,11475,29,0,0.002024,12.65,1
+none,wiki_turing_born,0,success,1,2,2,2,8599,142,0,0.001786,10.54,1
+none,hn_top,0,finished,1,1,1,2,4945,63,0,0.001144,6.48,0
+llm_only,wiki_lovelace,0,success,1,1,0,2,1478,86,0,0.000658,5.56,0
+llm_only,wiki_turing_born,0,success,1,1,0,2,1474,78,0,0.000637,8.26,0
+llm_only,hn_top,0,finished,1,1,0,2,1153,107,0,0.000613,3.05,0

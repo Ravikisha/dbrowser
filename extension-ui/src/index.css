@@ -1,0 +1,44 @@
+@import "@fontsource-variable/instrument-sans";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-paper: #f4f6fb;
+  --color-sheet: #ffffff;
+  --color-ink: #191733;
+  --color-ink-2: #5b5878;
+  --color-ink-3: #8f8ca8;
+  --color-line: #e3e5ef;
+  --color-agent: #6a4ce2;
+  --color-agent-soft: #efebfd;
+  --color-decided: #0e9f6e;
+  --color-model: #e5533d;
+  --color-replayed: #2f6feb;
+  --color-you: #e8a317;
+  --color-you-soft: #fdf6e3;
+  --animate-shiny: shiny 2.4s linear infinite;
+  @keyframes shiny {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+  }
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 0;
+}
+.tnum { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-agent); outline-offset: 2px; border-radius: 6px; }
+::selection { background: var(--color-agent-soft); }
+* { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

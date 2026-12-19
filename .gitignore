@@ -1,0 +1,30 @@
+# secrets and local config
+.env
+.mcp.json
+.claude/
+
+# browser profile / logins / run data (private)
+.profile/
+traces/
+data/
+
+# python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+extension-ui/node_modules/
+
+# build output (release zips go to GitHub Releases)
+dist/
+bench_results.csv
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

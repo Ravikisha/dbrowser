@@ -1,0 +1,10 @@
+services:
+  dbrowser:
+    build: .
+    image: dbrowser:latest
+    ports: ["8000:8000"]
+    env_file: .env          # GEMINI_API_KEY=...  DB_API_TOKEN=<admin token, required when exposed>
+    volumes: ["dbrowser-data:/data"]
+    restart: unless-stopped
+volumes:
+  dbrowser-data:

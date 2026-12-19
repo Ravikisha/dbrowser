@@ -1,0 +1,11 @@
+.venv
+.profile
+traces
+data
+dist
+reports
+research_notes
+tests
+**/__pycache__
+*.egg-info
+.env

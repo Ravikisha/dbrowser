@@ -1,0 +1,13 @@
+<!doctype html><html><head><title>Results</title></head><body>
+<a href="index.html">Home</a>
+<h1 id="h">Results</h1><ul id="list"></ul>
+<script>
+const q = new URLSearchParams(location.search).get('q') || '';
+document.getElementById('h').textContent = 'Results for ' + q;
+const all = ['Laptop Pro 14', 'Laptop Air 13', 'Phone X', 'Desk Lamp'];
+const hits = all.filter(n => n.toLowerCase().includes(q.toLowerCase()));
+const ul = document.getElementById('list');
+// Rendered late on purpose: tests the settle wait.
+setTimeout(() => { for (const n of hits) { const li = document.createElement('li');
+  li.innerHTML = '<a href="product.html?name=' + encodeURIComponent(n) + '">' + n + '</a>'; ul.appendChild(li); } }, 400);
+</script></body></html>

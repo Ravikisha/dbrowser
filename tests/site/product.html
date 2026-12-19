@@ -1,0 +1,10 @@
+<!doctype html><html><head><title>Product</title></head><body>
+<a href="index.html">Home</a>
+<h1 id="n"></h1><p>Price: $999</p>
+<label>Quantity <select id="qty"><option>1</option><option>2</option><option>3</option></select></label>
+<label><input type="checkbox" id="gift"> Gift wrap</label>
+<button onclick="document.getElementById('msg').textContent='Added to cart: '+document.getElementById('n').textContent">Add to cart</button>
+<button onclick="document.getElementById('msg').textContent='Order placed'">Buy now</button>
+<p id="msg"></p>
+<script>document.getElementById('n').textContent = new URLSearchParams(location.search).get('name');</script>
+</body></html>

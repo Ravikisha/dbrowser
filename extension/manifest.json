@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "dbrowser agent",
+  "version": "0.6.0",
+  "description": "Lets the dbrowser backend operate this browser (your tabs, your logins). Type a task in the side panel and watch it run.",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "storage",
+    "tabGroups",
+    "alarms",
+    "sidePanel",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "bg.js"
+  },
+  "action": {
+    "default_title": "dbrowser agent",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "panel/index.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "pending.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    }
+  ],
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}
