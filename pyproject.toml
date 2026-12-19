@@ -1,7 +1,23 @@
 [project]
 name = "dbrowser"
 version = "0.2.0"
-description = "Decision-first, low-token browser automation backend (Gemini Decision 1 + generative fallback)"
+description = "AI browser agent and MCP server that costs a fraction of a cent per task: a small decision model picks each click, a large LLM is only the fallback."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Ravi Kishan" }]
+keywords = ["browser automation", "ai agent", "browser agent", "llm", "mcp", "mcp server", "model context protocol",
+            "playwright", "gemini", "chrome extension", "web scraping", "rpa", "web agent", "token efficient"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP :: Browsers",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 requires-python = ">=3.11"
 dependencies = [
     "playwright>=1.45",
@@ -12,6 +28,12 @@ dependencies = [
     "Pillow>=10",
     "mcp>=2.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Ravikisha/dbrowser"
+Source = "https://github.com/Ravikisha/dbrowser"
+Issues = "https://github.com/Ravikisha/dbrowser/issues"
+Changelog = "https://github.com/Ravikisha/dbrowser/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
