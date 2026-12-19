@@ -72,6 +72,19 @@ class Element:
             vis=d.get("vis"),
         )
 
+    def identity(self) -> dict | None:
+        """What the page-side check compares at action time (see browser/identity.js). None for cross-origin frames."""
+        if self.cross_origin:
+            return None
+        return {
+            "tag": self.tag,
+            "role": self.role,
+            "name": self.name,
+            "vis": self.vis or "",
+            "href": self.href or "",
+            "type": self.input_type or "",
+        }
+
     @property
     def signature(self) -> str:
         """Identity that survives id renumbering (replay cache, workflows)."""

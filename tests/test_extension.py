@@ -22,7 +22,7 @@ SRC = Path(__file__).resolve().parent.parent / "dbrowser" / "browser"
 
 
 def test_extension_scripts_in_sync():
-    for name in ("extractor.js", "pending.js", "cursor.js"):
+    for name in ("identity.js", "extractor.js", "pending.js", "cursor.js"):
         assert (EXT / name).read_text(encoding="utf-8") == (SRC / name).read_text(encoding="utf-8"), (
             f"extension/{name} differs from dbrowser/browser/{name}: run `python -m dbrowser.cli sync-extension`"
         )
@@ -586,3 +586,65 @@ async def test_extension_commands_have_deadlines(server, ext_browser):
     assert "'click' did not finish within 0.05s" in msg and "frozen" in msg
     ok = await sw.evaluate("""withTimeout("tabs", Promise.resolve(7), 50)""")
     assert ok == 7
+
+
+async def test_extension_refuses_a_repointed_id(server, ext_browser, site_url):
+    """The id of 'Add to cart' is moved onto 'Buy now' after the observation: the click is refused, nothing happens."""
+    H = {"x-db-token": "secret"}
+    swap = """() => {
+      const a = document.getElementById('add'), b = document.getElementById('buy');
+      const t = a.getAttribute('data-dbid'); a.setAttribute('data-dbid', b.getAttribute('data-dbid')); b.setAttribute('data-dbid', t);
+    }"""
+    async with httpx.AsyncClient(base_url=f"http://{server}", timeout=60) as c:
+        for _ in range(100):
+            if (await c.get("/health", headers=H)).json()["extension"]:
+                break
+            await asyncio.sleep(0.1)
+
+        async def act(tid, kind, ref, **kw):
+            return (await c.post("/browser/act", json={"tab_id": tid, "kind": kind, "ref": ref, **kw}, headers=H)).json()
+
+        def ref_of(text, label):
+            return int(text.split(label)[0].rsplit("[", 1)[1].split("]")[0])
+
+        tid = (await c.post("/browser/open", json={"url": f"{site_url}/toctou.html"}, headers=H)).json()["tab_id"]
+        page = next(p for p in ext_browser.pages if p.url.endswith("toctou.html"))
+        text = (await c.post("/browser/observe", json={"tab_id": tid}, headers=H)).json()["text"]
+        add, cart, note = (
+            ref_of(text, 'button "Add to cart"'),
+            ref_of(text, 'link "Cart (1)"'),
+            ref_of(text, 'textbox "Gift note"'),
+        )
+
+        await page.evaluate(swap)
+        r = await act(tid, "click", add)
+        assert not r["ok"] and "page changed" in r["error"], r
+        assert await page.inner_text("#msg") == ""  # nothing was clicked
+
+        await page.evaluate(swap)  # moved back: matches again (the refused act re-observed the swapped page: look again)
+        await c.post("/browser/observe", json={"tab_id": tid}, headers=H)
+        r = await act(tid, "click", add)
+        assert r["ok"], r
+        assert await page.inner_text("#msg") == "Added to cart"
+
+        # a counter that legitimately changed does not block the action
+        await page.evaluate("document.getElementById('cart').textContent = 'Cart (7)'")
+        r = await act(tid, "click", cart)
+        assert r["ok"], r
+        assert await page.inner_text("#msg") == "Opened cart"
+
+        # typing into a different field than the one that was checked is refused too
+        await page.evaluate(
+            """() => { const a = document.getElementById('note'), b = document.getElementById('coupon');
+              const t = a.getAttribute('data-dbid'); a.setAttribute('data-dbid', b.getAttribute('data-dbid')); b.setAttribute('data-dbid', t); }"""
+        )
+        r = await act(tid, "type", note, text="hello")
+        assert not r["ok"] and "page changed" in r["error"], r
+        assert await page.eval_on_selector("#coupon", "e => e.value") == ""
+
+        # renamed in place after the observation
+        text = (await c.post("/browser/observe", json={"tab_id": tid}, headers=H)).json()["text"]
+        add = ref_of(text, 'button "Add to cart"')
+        await page.evaluate("document.getElementById('add').textContent = 'Buy now'")
+        r = await act(tid, "click", add)
+        assert not r["ok"] and "page changed" in r["error"], r

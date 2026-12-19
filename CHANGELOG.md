@@ -5,13 +5,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+- A page can no longer re-point an id after it was checked. Every click, type and select by id now carries the identity that was observed and approved (tag, role, accessible name, visible text behind an `aria-label`, link target, input type) and is refused with "page changed, re-observe" if the element holding the id no longer matches. Names compare case-insensitively with digit runs treated as equal, so counters such as "Cart (1)" keep working. Implemented for the built-in browser (verified element handle plus a click-time guard) and the extension (check and dispatch in one isolated-world call). See `docs/threat-model.md` section 4.5.
+
 ### Added
+- `dbrowser observe --json` prints the selected elements as a JSON list (thanks @Terru03, #9).
+- `dbrowser run --max-cost USD` overrides the per-task spend cap for one run (thanks @Terru03, #21).
 - Pluggable generative (fallback) model. `DB_LLM_BACKEND` selects the backend (default `gemini`, unchanged), with `register_llm_backend()`, `available_llm_backends()` and the `dbrowser.llm_backends` entry point group, mirroring the decision backends.
 - `openai` LLM backend for any OpenAI-compatible Chat Completions API (OpenAI, OpenRouter, Together, Groq, Ollama, LM Studio, llama.cpp, vLLM): JSON mode with text fallback, tool calling for actions, image input, token accounting, one retry on 429. Configure with `DB_LLM_BASE_URL`, `DB_LLM_API_KEY` (or `OPENAI_API_KEY`), `DB_LLM_MODEL`, `DB_LLM_PRICE_IN` and `DB_LLM_PRICE_OUT` (cost defaults to $0 for non-Gemini models). It has no Computer Use route. See docs/pluggable-llm.md.
 - `dbrowser doctor` checks the configured LLM backend (key present, and base URL reachable with `--online`).
 
 ### Fixed
 - Server features that need an LLM (`/extract`, team runs, goal splitting) crashed with a NoneType error when no LLM was configured. They now return HTTP 503 with a message saying how to configure one.
+
 ## [0.3.1] - 2026-12-19
 
 ### Fixed

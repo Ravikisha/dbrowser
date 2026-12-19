@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .actions import Action
-from .browser.page import ActionError, PageDriver
+from .browser.page import ActionError, PageDriver, StaleElementError
 from .cache import ReplayCache, action_sig
 from .config import Config
 from .decision import DecisionBackend, DecisionResponse, Question, text_block
@@ -579,7 +579,7 @@ class Agent:
             if self.cfg.show_actions:
                 await self.d.highlight(action.ref, action.human(el.name if el else ""), self.cfg.show_delay_ms, kind=action.kind)
             try:
-                await self._execute(action)
+                await self._execute(action, el)
                 # Never cache steps that needed approval: replay must not bypass the human.
                 if (
                     self.cache is not None
@@ -598,7 +598,10 @@ class Agent:
             except Exception as e:
                 consecutive_errors += 1
                 log.error = f"{type(e).__name__}: {str(e)[:200]}"
-                self.history.append(f"{i}: {action.describe(label)} -> FAILED ({log.error[:80]})")
+                if isinstance(e, StaleElementError):  # nothing was done; the next loop pass observes the page again
+                    self.history.append(f"{i}: {action.describe(label)} -> NOT DONE, the page changed under it; looking again")
+                else:
+                    self.history.append(f"{i}: {action.describe(label)} -> FAILED ({log.error[:80]})")
                 if action.source == "cache" and self.cache is not None:
                     self.cache.evict(task.goal, obs, prev_sig)
                 force_llm = True
@@ -931,7 +934,7 @@ class Agent:
                     kind=p["action"].kind,
                     cid=None if n == 0 else f"c{n}",
                 )
-            await execute_action(self.d, p["action"])
+            await execute_action(self.d, p["action"], p["el"], require_observed=True)
 
         results = await asyncio.gather(*(one(n, p) for n, p in enumerate(plan)), return_exceptions=True)
         return [
@@ -1001,8 +1004,8 @@ class Agent:
         )
         return res.action
 
-    async def _execute(self, a: Action) -> None:
-        await execute_action(self.d, a)
+    async def _execute(self, a: Action, el: Element | None = None) -> None:
+        await execute_action(self.d, a, el, require_observed=True)
 
     async def _page_text(self) -> str:
         return await self.d.page_text()
@@ -1035,14 +1038,24 @@ def element_at(obs: Observation, x: int, y: int) -> Element | None:
     return min(hit, key=lambda e: e.bbox[2] * e.bbox[3], default=None)
 
 
-async def execute_action(d, a: Action) -> None:
-    """Run one Action on any driver (PageDriver or ExtensionDriver)."""
+async def execute_action(d, a: Action, el: Element | None = None, require_observed: bool = False) -> None:
+    """Run one Action on any driver (PageDriver or ExtensionDriver).
+
+    `el` is the element the action was decided and checked against. The driver verifies, at the moment of the action,
+    that the element now carrying the id still matches it, and refuses with StaleElementError if not. With
+    `require_observed` an id that was not in the observation is refused too (the agent loop; MCP callers that never
+    observed keep the old unchecked behaviour)."""
+    expect = None
+    if a.kind in ("click", "type", "select"):
+        if el is None and require_observed:
+            raise StaleElementError(f"{StaleElementError.PREFIX} element {a.ref} was not in the last observation; re-observe")
+        expect = el.identity() if el is not None else None
     if a.kind == "click":
-        await d.click(a.ref)
+        await d.click(a.ref, expect=expect)
     elif a.kind == "type":
-        await d.type(a.ref, a.text or "", a.submit)
+        await d.type(a.ref, a.text or "", a.submit, expect=expect)
     elif a.kind == "select":
-        await d.select(a.ref, a.option or "")
+        await d.select(a.ref, a.option or "", expect=expect)
     elif a.kind == "scroll":
         await d.scroll(a.direction)
     elif a.kind == "back":

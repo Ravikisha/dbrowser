@@ -121,30 +121,70 @@ configured, with its token.
 next call on that host. Treat an MCP client that browses untrusted pages as exposed to prompt injection in the same way as any
 other agent, and keep sensitive sessions out of that browser profile.
 
+### 4.5 Re-pointing an id after the check (fixed)
+
+The agent clicks by short id (`data-dbid`, set when the page is observed). Approvals and label checks are made against the element as
+observed, so a page could move the attribute to a different element (for example "Buy now") between the check and the click.
+Now every action by id (`click`, `type`, `select`, on the built-in browser and through the extension, the agent loop, workflow
+replay, parallel form fill and `/browser/act`) carries the identity of the element that was checked, and the page-side code
+refuses the action when the element now holding the id no longer matches. Nothing is done; the error is a `StaleElementError`
+("page changed: ... re-observe"), which the loop records as "not done, the page changed" and answers by observing again. The
+replay cache entry of such a step is evicted like any failed cached step.
+
+What is compared (`dbrowser/browser/identity.js`, the same functions the extractor uses to describe elements): tag, role,
+accessible name, the visible text when an `aria-label` hides it, the `href` of links (fragment ignored) and the input type. Names
+are normalised for the comparison only: case and spacing are ignored and every run of digits counts as one number, so "Cart (1)"
+becoming "Cart (2)" or "3 comments" becoming "4 comments" still matches. Letters must match, so a counter can change but "Add to
+cart" cannot become "Buy now". An id the model returns that was not in the observation is refused in the agent loop.
+
+Where the check runs:
+- Built-in browser: the element is fetched once as a handle, verified, and the click is delivered to that handle, so moving the
+  attribute afterwards cannot redirect it. A capture-phase guard on the window also re-checks the element on pointerdown, mousedown,
+  mouseup and click and blocks them if it changed in the meantime (reported as "changed during the click").
+- Extension: lookup, check and event dispatch happen in one synchronous call in the extension's isolated world, so page script gets
+  no turn between the check and the click. The checking code lives in that world, where page script cannot replace it.
+
+Tested in `test_toctou.py` (swapped ids, swapped back and forth, counter text, rewritten name / `aria-label` / `href` / role,
+change during the click, type and select, unobserved ids) and, through a real Chromium with the extension loaded, in
+`test_extension.py::test_extension_refuses_a_repointed_id`; the original reproduction is
+`test_injection.py::test_page_cannot_repoint_an_id_after_it_was_checked`.
+
+Limits, stated plainly:
+- It binds the action to what the agent saw, not to what is safe. A page that shows "Add to cart" at observation and the same
+  "Add to cart" at click time, but whose handler buys, is not detected here (that is gap 1).
+- Built-in browser: a `type` (with or without `submit`) and a `select` are checked once, just before the action, not during it.
+  Clicks are re-checked on every pointer event. Playwright still needs a few milliseconds to deliver a click, and a page that
+  changes the element before the first event is caught by the guard, not by the earlier check.
+- Page script that runs before the guard in the capture phase and changes the element is caught by the guard; script that
+  redefines DOM built-ins in the page's own world could in principle make the built-in browser's check lie (the extension's
+  isolated world is not exposed to that). Cross-origin iframes have no identity and are not acted on by id.
+- `click_xy` / `type_xy` are coordinate based and carry no identity (gap 9). MCP callers that act without having observed the tab
+  have nothing to compare against and are unchecked.
+- A page whose element names change on every render (a rotating label) will refuse every action until the run's error limit; that
+  fails closed.
+
 ## 5. Known gaps (not fixed)
 
-1. **Approval is bound to the observation, not the click.** The agent clicks the element carrying a `data-dbid` attribute. Page
-   script can move that attribute between observation and click, so a benign element chosen and checked by the model can turn into a
-   different one at click time. Demonstrated by `test_injection.py::test_page_cannot_repoint_an_id_after_it_was_checked` (marked
-   `xfail`, strict, so it will start failing loudly when this is fixed). Fix direction: send the expected role and name with each
-   click and have the page script verify it.
-2. **Everything the heuristics do not match is only as safe as the model.** Label and phrase checks are regular expressions over
+1. **Everything the heuristics do not match is only as safe as the model.** Label and phrase checks are regular expressions over
    English text. Other languages, images of text, canvas buttons, and `type + submit` (Enter in a field inside a payment form) are not
    covered. A cross-origin iframe is opaque to both the model and the checks.
-3. **Auto mode (including every scheduled run, whose default is `auto`) approves `send`, `delete`, `host`, `step` and model-flagged
+2. **Auto mode (including every scheduled run, whose default is `auto`) approves `send`, `delete`, `host`, `step` and model-flagged
    `risk` steps itself.** That is what "never ask" means here. Use Ask mode, or restrict the client with `allow` / `approve_kinds`,
    for anything that touches accounts you care about. Auto does stop for login, captcha, injection and (by default) payment.
-4. **The injection phrase check is English and phrase based.** It will miss paraphrases and will fire on pages that discuss prompt
+3. **The injection phrase check is English and phrase based.** It will miss paraphrases and will fire on pages that discuss prompt
    injection. A hit costs one approval per page state, not a failure.
-5. **Open mode is single-user.** Any local process can use the API or the socket; there is no OS-level isolation. The Host/Origin
+4. **Open mode is single-user.** Any local process can use the API or the socket; there is no OS-level isolation. The Host/Origin
    checks only keep web pages out.
-6. **`data/clients.json` stores client tokens in plain text**, and `data/schedules.json` stores the `values` given to a schedule
+5. **`data/clients.json` stores client tokens in plain text**, and `data/schedules.json` stores the `values` given to a schedule
    (credentials included, if you put them there). Protect the data directory like a password file.
-7. **Redaction is pattern based** (section 6). It does not know that an arbitrary name or address is private.
-8. **No per-task browser isolation in extension mode:** a task can read any open tab's page if given its id (`/browser/tabs`,
+6. **Redaction is pattern based** (section 6). It does not know that an arbitrary name or address is private.
+7. **No per-task browser isolation in extension mode:** a task can read any open tab's page if given its id (`/browser/tabs`,
    `/extract` with `tab_id`), and runs inside your real sessions.
-9. **Real-model robustness is unmeasured.** The offline tests use a keyword fake. We have not run an injection benchmark against
+8. **Real-model robustness is unmeasured.** The offline tests use a keyword fake. We have not run an injection benchmark against
    Decision 1 or the fallback model.
+9. **Coordinate actions are not bound to an element.** `click_xy` / `type_xy` (Computer Use) act at a point. The approval check
+   resolves the point to the observed element, but the page can move content under that point before the click. Residual risk,
+   no identity can be attached to a point.
 
 ## 6. Traces, logs and stored data
 

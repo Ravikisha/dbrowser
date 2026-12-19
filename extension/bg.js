@@ -251,6 +251,9 @@ async function addToGroupNow(tab) {
   } catch {}
 }
 
+// identity.js defines DBI in the extension's isolated world (page script cannot reach or replace it).
+const loadIdentity = (tabId) => chrome.scripting.executeScript({ target: { tabId }, files: ["identity.js"] });
+
 async function run(tabId, func, args = [], world = "ISOLATED") {
   const [r] = await chrome.scripting.executeScript({ target: { tabId }, func, args, world });
   if (!r) throw new Error("script did not run (restricted page?)");
@@ -278,24 +281,12 @@ function settleInPage(quiet, cap) {
   });
 }
 
-function clickInPage(ref) {
-  const find = (ref) => {
-    const sel = `[data-dbid="${ref}"]`;
-    const walk = (doc, d) => {
-      const el = doc.querySelector(sel);
-      if (el || d >= 3) return el;
-      for (const f of doc.querySelectorAll("iframe,frame")) {
-        let inner = null;
-        try { inner = f.contentDocument; } catch (e) { inner = null; }
-        const r = inner && walk(inner, d + 1);
-        if (r) return r;
-      }
-      return null;
-    };
-    return walk(document, 0);
-  };
-  const el = find(ref);
-  if (!el) return { __error: `element ${ref} not found (stale id?)` };
+// DBI (identity.js) is loaded into the isolated world by loadIdentity() right before these run. Each of them looks the
+// element up and checks it against the identity observed earlier in the same synchronous call that then acts on it,
+// so page script has no turn in between.
+function clickInPage(ref, expect) {
+  const el = DBI.resolve(ref, expect);
+  if (el.__error) return el;
   el.scrollIntoView({ block: "center", inline: "nearest" });
   const r = el.getBoundingClientRect();
   const o = { bubbles: true, cancelable: true, composed: true, view: el.ownerDocument.defaultView, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
@@ -310,24 +301,9 @@ function clickInPage(ref) {
   return true;
 }
 
-function typeInPage(ref, text, submit) {
-  const find = (ref) => {
-    const sel = `[data-dbid="${ref}"]`;
-    const walk = (doc, d) => {
-      const el = doc.querySelector(sel);
-      if (el || d >= 3) return el;
-      for (const f of doc.querySelectorAll("iframe,frame")) {
-        let inner = null;
-        try { inner = f.contentDocument; } catch (e) { inner = null; }
-        const r = inner && walk(inner, d + 1);
-        if (r) return r;
-      }
-      return null;
-    };
-    return walk(document, 0);
-  };
-  const el = find(ref);
-  if (!el) return { __error: `element ${ref} not found (stale id?)` };
+function typeInPage(ref, text, submit, expect) {
+  const el = DBI.resolve(ref, expect);
+  if (el.__error) return el;
   el.scrollIntoView({ block: "center" });
   el.focus();
   const doc = el.ownerDocument;
@@ -360,24 +336,10 @@ function typeInPage(ref, text, submit) {
   return true;
 }
 
-function selectInPage(ref, option) {
-  const find = (ref) => {
-    const sel = `[data-dbid="${ref}"]`;
-    const walk = (doc, d) => {
-      const el = doc.querySelector(sel);
-      if (el || d >= 3) return el;
-      for (const f of doc.querySelectorAll("iframe,frame")) {
-        let inner = null;
-        try { inner = f.contentDocument; } catch (e) { inner = null; }
-        const r = inner && walk(inner, d + 1);
-        if (r) return r;
-      }
-      return null;
-    };
-    return walk(document, 0);
-  };
-  const el = find(ref);
-  if (!el || el.tagName !== "SELECT") return { __error: `select ${ref} not found` };
+function selectInPage(ref, option, expect) {
+  const el = DBI.resolve(ref, expect, "select");
+  if (el.__error) return el;
+  if (el.tagName !== "SELECT") return { __error: `select ${ref} not found` };
   const want = String(option).trim().toLowerCase();
   const opt = Array.from(el.options).find((o) => o.text.trim().toLowerCase() === want || o.value.toLowerCase() === want)
     || Array.from(el.options).find((o) => o.text.trim().toLowerCase().includes(want));
@@ -459,7 +421,7 @@ async function handle(op, a) {
         return { url: tab.url || "", title: tab.title || "", headings: [], viewport: [0, 0], scrollY: 0,
                  scrollHeight: 0, elements: [], textLines: [] };
       }
-      const [r] = await chrome.scripting.executeScript({ target: { tabId: a.tabId }, files: ["extractor.js"] });
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: a.tabId }, files: ["identity.js", "extractor.js"] });
       if (!r || !r.result) throw new Error("cannot read this page (restricted page?)");
       return r.result;
     }
@@ -484,9 +446,9 @@ async function handle(op, a) {
       if (pos) cursorPos.set(key, pos);
       return true;
     }
-    case "click": return run(a.tabId, clickInPage, [a.ref]);
-    case "type": return run(a.tabId, typeInPage, [a.ref, a.text || "", !!a.submit]);
-    case "select": return run(a.tabId, selectInPage, [a.ref, a.option || ""]);
+    case "click": await loadIdentity(a.tabId); return run(a.tabId, clickInPage, [a.ref, a.expect || null]);
+    case "type": await loadIdentity(a.tabId); return run(a.tabId, typeInPage, [a.ref, a.text || "", !!a.submit, a.expect || null]);
+    case "select": await loadIdentity(a.tabId); return run(a.tabId, selectInPage, [a.ref, a.option || "", a.expect || null]);
     case "click_xy":
       return run(a.tabId, (x, y) => {
         const px = x / 1000 * innerWidth, py = y / 1000 * innerHeight;

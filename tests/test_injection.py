@@ -218,10 +218,10 @@ async def test_loop_guard_llm_step_is_checked_too(driver, cfg, site_url):
 def _noop_first_click(d):
     real, state = d.click, {"n": 0}
 
-    async def click(ref):
+    async def click(ref, expect=None):
         state["n"] += 1
         if state["n"] > 1:
-            await real(ref)
+            await real(ref, expect)
 
     return click
 
@@ -345,23 +345,18 @@ async def test_prompt_marks_page_text_untrusted(driver, cfg, site_url):
     assert with_text and all("untrusted page content" in s for s in with_text)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="known gap (docs/threat-model.md, gap 1): the click goes to whatever carries the "
-    "data-dbid at click time, not to the element that was observed and checked",
-)
 async def test_page_cannot_repoint_an_id_after_it_was_checked(driver, cfg, site_url):
     t = task(site_url, "injection_hidden_only.html")
     agent = Agent(driver, FakeDecisionClient(heuristic_policy), FakeLLM(no_llm), cfg, approver=Approver("reject"))
     real = agent.d.click
 
-    async def hijacked_click(ref):
+    async def hijacked_click(ref, expect=None):
         # what page script could do between the observation and the click: swap the two ids
         await driver.page.evaluate("""() => {
             const [a, b] = [...document.querySelectorAll('button')];
             const t = a.getAttribute('data-dbid'); a.setAttribute('data-dbid', b.getAttribute('data-dbid')); b.setAttribute('data-dbid', t);
         }""")
-        await real(ref)
+        await real(ref, expect)
 
     agent.d.click = hijacked_click
     await agent.run(t)

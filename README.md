@@ -152,6 +152,22 @@ A pure-Python `heuristic` backend ships with the project. It needs no API key, s
 and is good enough for simple pages and for tests. It is much weaker than a real model on unfamiliar sites. The interface, an
 example backend and the entry-point hook for packages are in [docs/pluggable-decision.md](docs/pluggable-decision.md).
 
+### Bring your own large model too
+
+The fallback model is pluggable as well. Point it at any OpenAI-compatible server, including local ones, with three variables:
+
+```bash
+# fully local: heuristic scorer + a model served by Ollama, no cloud account at all
+DB_DECISION_BACKEND=heuristic \
+DB_LLM_BACKEND=openai DB_LLM_BASE_URL=http://localhost:11434/v1 DB_LLM_MODEL=llama3.1 \
+dbrowser run "..." https://example.com
+```
+
+It also works with OpenAI, OpenRouter, Together, Groq, LM Studio, llama.cpp and vLLM. Cost shows as $0 unless you set `DB_LLM_PRICE_IN`
+and `DB_LLM_PRICE_OUT`. Small local models are much weaker than a hosted model at the action-choosing fallback, and this has only been
+tested against a fake server, not against the real services above. Details and a custom-backend example are in
+[docs/pluggable-llm.md](docs/pluggable-llm.md).
+
 ## How a run knows it is really done
 
 A model that says "finished" is sometimes wrong. For goals that change something ("add to cart", "submit", "sign up") and for
@@ -281,9 +297,10 @@ tune the thresholds for your own sites.
 **Is it free?** The code is MIT licensed and free. Gemini API calls cost money, but at these volumes it is fractions of a cent per
 task. Check Google's current pricing and free-tier limits for AI Studio.
 
-**Does it only work with Gemini?** The default is Gemini: Decision 1 for the scoring and a Gemini model as the fallback. The scoring
-step is a plugin point now (`DB_DECISION_BACKEND`), and an offline `heuristic` backend ships with it. The fallback model is still
-Gemini only.
+**Does it only work with Gemini?** No. Gemini is the default (Decision 1 for the scoring, a Gemini model as the fallback), but both the
+scoring step (`DB_DECISION_BACKEND`) and the fallback model (`DB_LLM_BACKEND`) are plugins. An offline `heuristic` scorer and an
+OpenAI-compatible backend (OpenAI, OpenRouter, Ollama, LM Studio and others) ship with it. The savings come from Decision 1 being
+cheap and well calibrated, so with a weaker scorer expect more escalations and a higher cost.
 
 **How is this different from plain Playwright or Puppeteer?** Those run scripts you write. dbrowser works out the steps from a
 sentence, then (through the workflow feature) can turn a successful run back into a cheap, repeatable one.
@@ -349,7 +366,7 @@ CI runs lint, the tests on Linux, Windows and macOS, the extension tests under x
 
 - [x] A pluggable decision interface, so any small model can play the Decision 1 role
 - [x] A real `dbrowser` command, `doctor`, Docker image and release automation
-- [ ] A pluggable fallback model (OpenAI-compatible and local models)
+- [x] A pluggable fallback model (OpenAI-compatible and local models). Not yet tested against real servers
 - [ ] A published run on a standard web-agent benchmark (WebVoyager or a WebArena subset)
 - [ ] Fix the element-id re-pointing gap by sending the expected role and name with every click
 - [ ] Computer Use fallback for canvas-heavy pages

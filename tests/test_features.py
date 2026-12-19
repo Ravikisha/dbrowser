@@ -299,16 +299,16 @@ async def test_parallel_fill_one_decision_call_actions_overlap(driver, cfg, site
     spans = []
     real_type, real_select = driver.type, driver.select
 
-    async def slow_type(ref, text, submit=False):
+    async def slow_type(ref, text, submit=False, expect=None):
         t0 = _t.perf_counter()
         await asyncio.sleep(0.3)
-        await real_type(ref, text, submit)
+        await real_type(ref, text, submit, expect=expect)
         spans.append((t0, _t.perf_counter()))
 
-    async def slow_select(ref, option):
+    async def slow_select(ref, option, expect=None):
         t0 = _t.perf_counter()
         await asyncio.sleep(0.3)
-        await real_select(ref, option)
+        await real_select(ref, option, expect=expect)
         spans.append((t0, _t.perf_counter()))
 
     driver.type, driver.select = slow_type, slow_select

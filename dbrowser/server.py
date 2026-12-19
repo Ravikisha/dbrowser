@@ -1192,7 +1192,7 @@ def create_app(
             }
         error = None
         try:
-            await execute_action(d, a)
+            await execute_action(d, a, prev.by_id.get(a.ref) if prev is not None and a.ref is not None else None)
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
         await d.settle()

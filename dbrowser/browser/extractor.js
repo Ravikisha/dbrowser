@@ -4,6 +4,7 @@
 // Same-origin iframes are walked too (ids shared with the top page); cross-origin
 // iframes are reported as a single non-interactive "iframe" line.
 (() => {
+  // Needs DBI (identity.js) in scope: loaded before this file in the extension, inlined by page.py.
   const W = window;
   if (typeof W.__dbidNext !== "number") W.__dbidNext = 1;
 
@@ -18,7 +19,7 @@
   const GENERIC = /^(\d[\d,.]*\s*\w*|more|details|view|edit|delete|remove|reply|share|buy|add|open|select|read more|learn more|see more|show more|comments?|\d+\s+comments?|go|ok|download|link|here|click here)$/i;
 
   const topVw = W.innerWidth, topVh = W.innerHeight;
-  const clean = (s, n = 80) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
+  const { clean, identOf } = DBI; // identity.js
 
   function collect(root, acc) {
     root.querySelectorAll(SEL).forEach((el) => acc.push(el));
@@ -39,44 +40,6 @@
     const top = (root && root.elementFromPoint ? root : el.ownerDocument).elementFromPoint(x, y);
     if (!top) return false;
     return !(top === el || el.contains(top) || top.contains(el) || (top.closest && top.closest("label") && top.closest("label").control === el));
-  }
-
-  function accName(el) {
-    const doc = el.ownerDocument;
-    const al = el.getAttribute("aria-label");
-    if (al) return al;
-    const lb = el.getAttribute("aria-labelledby");
-    if (lb) {
-      const t = lb.split(/\s+/).map((id) => doc.getElementById(id)).filter(Boolean).map((n) => n.innerText).join(" ");
-      if (t.trim()) return t;
-    }
-    if (el.labels && el.labels.length) return el.labels[0].innerText;
-    const txt = el.innerText;
-    if (txt && txt.trim()) return txt;
-    const img = el.querySelector && el.querySelector("img[alt]");
-    return el.getAttribute("placeholder") || el.getAttribute("title") || (img && img.alt) ||
-      (el.tagName === "INPUT" && ["submit", "button", "reset"].includes(el.type) ? el.value : "") ||
-      el.getAttribute("name") || "";
-  }
-
-  function role(el) {
-    const r = el.getAttribute("role");
-    if (r) return r;
-    const t = el.tagName.toLowerCase();
-    if (t === "a") return "link";
-    if (t === "button" || t === "summary") return "button";
-    if (t === "select") return "combobox";
-    if (t === "textarea") return "textbox";
-    if (t === "input") {
-      const ty = (el.type || "text").toLowerCase();
-      if (["submit", "button", "reset", "image"].includes(ty)) return "button";
-      if (ty === "checkbox") return "checkbox";
-      if (ty === "radio") return "radio";
-      if (ty === "search") return "searchbox";
-      return "textbox";
-    }
-    if (el.isContentEditable) return "textbox";
-    return "generic";
   }
 
   // Text of the surrounding row/card, so "32 comments" or "Add to cart" can be told apart.
@@ -114,17 +77,15 @@
       if (!id) { id = String(W.__dbidNext++); el.setAttribute("data-dbid", id); }
       const tag = el.tagName.toLowerCase();
       const left = r.left + offX, top = r.top + offY;
+      const idn = identOf(el);
       const item = {
-        id: Number(id), tag, role: role(el), name: clean(accName(el)),
+        id: Number(id), tag, role: idn.role, name: idn.name,
         bbox: [Math.round(left), Math.round(top + W.scrollY), Math.round(r.width), Math.round(r.height)],
         inViewport: top + r.height > 0 && left + r.width > 0 && top < topVh && left < topVw,
       };
       if (depth > 0) item.frame = depth;
       // aria-label wins over visible text in the name; keep what the user sees too (approval backstop checks both).
-      if (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) {
-        const vis = clean(el.innerText, 60);
-        if (vis && vis.toLowerCase() !== item.name.toLowerCase()) item.vis = vis;
-      }
+      if (idn.vis) item.vis = idn.vis;
       if (tag === "a") item.href = clean(el.getAttribute("href"), 100);
       if (tag === "input" || tag === "textarea") {
         item.inputType = (el.type || "text").toLowerCase();

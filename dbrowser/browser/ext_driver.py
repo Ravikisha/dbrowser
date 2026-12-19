@@ -11,7 +11,7 @@ from PIL import Image
 from ..config import Config
 from ..ext_hub import ExtensionHub
 from ..observe import Observation
-from .page import ActionError
+from .page import ActionError, StaleElementError
 
 
 class ExtensionDriver:
@@ -24,6 +24,8 @@ class ExtensionDriver:
         try:
             return await self.hub.call(op, timeout=timeout, tabId=self.tab_id, **args)
         except Exception as e:  # surface as ActionError so the agent records + recovers
+            if StaleElementError.PREFIX in str(e):
+                raise StaleElementError(str(e)) from e
             raise ActionError(str(e)) from e
 
     async def wait(self, ms: int) -> None:
@@ -86,14 +88,14 @@ class ExtensionDriver:
         except ActionError:
             pass
 
-    async def click(self, ref: int) -> None:
-        await self._call("click", ref=int(ref))
+    async def click(self, ref: int, expect: dict | None = None) -> None:
+        await self._call("click", ref=int(ref), expect=expect)
 
-    async def type(self, ref: int, text: str, submit: bool = False) -> None:
-        await self._call("type", ref=int(ref), text=text, submit=submit)
+    async def type(self, ref: int, text: str, submit: bool = False, expect: dict | None = None) -> None:
+        await self._call("type", ref=int(ref), text=text, submit=submit, expect=expect)
 
-    async def select(self, ref: int, option: str) -> None:
-        await self._call("select", ref=int(ref), option=option)
+    async def select(self, ref: int, option: str, expect: dict | None = None) -> None:
+        await self._call("select", ref=int(ref), option=option, expect=expect)
 
     async def click_xy(self, x: int, y: int) -> None:
         await self._call("click_xy", x=int(x), y=int(y))
