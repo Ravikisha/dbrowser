@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>relaxshop</title><link rel="stylesheet" href="style.css"></head><body>
+<header id="hdr"></header>
+<main>
+  <h1>Find something good</h1><p class="sub">A tiny demo shop for trying dbrowser. Nothing here is real.</p>
+  <form class="search" action="results.html"><input type="search" name="q" placeholder="Search products" aria-label="Search products"><button type="submit">Search</button></form>
+  <div class="grid" id="all"></div>
+</main>
+<script src="data.js"></script><script>shell();document.getElementById("all").innerHTML=PRODUCTS.map(p=>`<a class="card" href="product.html?id=${p.id}"><div class="thumb" style="background:${p.bg}">${p.emoji}</div><h3>${p.name}</h3><div class="price">$${p.price}</div></a>`).join("")</script>
+</body></html>

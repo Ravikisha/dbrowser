@@ -122,6 +122,8 @@ class Config:
     show_delay_ms: int = field(default_factory=lambda: _i("DB_SHOW_DELAY_MS", 700))
     # Persistent Chrome profile (keeps logins). Empty = isolated throwaway contexts per task.
     profile_dir: str = field(default_factory=lambda: os.environ.get("DB_PROFILE_DIR", ""))
+    # Record a video of each isolated task context (for demos and bug reports): DB_RECORD_VIDEO_DIR=/some/dir
+    record_video_dir: str | None = field(default_factory=lambda: os.environ.get("DB_RECORD_VIDEO_DIR") or None)
     viewport_w: int = 1280
     viewport_h: int = 800
 

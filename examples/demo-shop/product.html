@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Product - relaxshop</title><link rel="stylesheet" href="style.css"></head><body>
+<header id="hdr"></header>
+<main><div class="product" id="p"></div></main>
+<script src="data.js"></script><script>shell();const p=PRODUCTS.find(x=>x.id===new URLSearchParams(location.search).get("id"))||PRODUCTS[0];
+document.title=p.name+" - relaxshop";
+document.getElementById("p").innerHTML=`<div class="thumb" style="background:${p.bg}">${p.emoji}</div><div><h1>${p.name}</h1><p class="sub">${p.blurb}</p><h2>$${p.price}</h2>
+<div class="row"><label for="qty">Quantity</label><select id="qty"><option>1</option><option>2</option><option>3</option></select></div>
+<div class="row"><button id="add">Add to cart</button><a class="btn ghost" href="cart.html" style="background:#fff;color:#16171d;border:1px solid #e6e7ee">View cart</a></div><div id="msg"></div></div>`;
+document.getElementById("add").onclick=()=>{const c=cart();c.push({id:p.id,name:p.name,price:p.price,qty:+document.getElementById("qty").value});localStorage.setItem("cart",JSON.stringify(c));shell();document.getElementById("msg").innerHTML='<div class="toast">Added to cart ✓</div>'};</script>
+</body></html>

@@ -118,7 +118,17 @@ const GROUP_STATUS = {
 };
 const runGroups = new Map(); // key -> { title, status, gids: Map(windowId -> groupId) }
 
-async function groupRun(key, tabIds, title, status) {
+// Calls for the same run are serialised: a team starts several agents at once, and without this each one
+// would find no group yet and create its own (two groups for one team).
+const groupLocks = new Map();
+function groupRun(key, tabIds, title, status) {
+  const prev = groupLocks.get(key) || Promise.resolve();
+  const run = prev.then(() => groupRunNow(key, tabIds, title, status));
+  groupLocks.set(key, run.catch(() => {}));
+  return run;
+}
+
+async function groupRunNow(key, tabIds, title, status) {
   let g = runGroups.get(key);
   if (!g) { g = { title: (title || "dbrowser").slice(0, 28), status: status || "running", gids: new Map() }; runGroups.set(key, g); }
   else if (g.early && title) { g.title = title.slice(0, 28); g.early = false; } // status arrived before the group

@@ -100,9 +100,11 @@ class BrowserPool:
                             await p.close()
                 return
             assert self._browser, "pool not started"
-            ctx = await self._browser.new_context(
-                viewport={"width": self.cfg.viewport_w, "height": self.cfg.viewport_h}
-            )
+            opts: dict = {"viewport": {"width": self.cfg.viewport_w, "height": self.cfg.viewport_h}}
+            if self.cfg.record_video_dir:
+                opts["record_video_dir"] = self.cfg.record_video_dir
+                opts["record_video_size"] = {"width": self.cfg.viewport_w, "height": self.cfg.viewport_h}
+            ctx = await self._browser.new_context(**opts)
             await ctx.add_init_script(PENDING_JS)
             try:
                 yield ctx

@@ -5,11 +5,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- Extension: starting several agents of one team at once could create several tab groups. Group calls are now serialised per run.
+
 ### Changed
 - README rewritten for the first public release.
 - The extension test no longer writes screenshots to a hard-coded path. Set `DB_TEST_SHOTS_DIR` to keep them.
 
 ### Added
+- Logo and social preview image (`docs/assets/`); the extension icons now use the new mark.
+- `examples/demo-shop`, a styled static shop to try the agent on, and README demo GIF and screenshots.
+- `DB_RECORD_VIDEO_DIR` records a video of each isolated task context.
 - MIT license, contributing guide, security policy, code of conduct, issue and pull request templates, CI workflow.
 
 ## [0.2.0] - 2026-12

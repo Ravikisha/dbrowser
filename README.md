@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/logo.svg" alt="dbrowser logo: a cursor above three score bars, the middle one highlighted" width="120">
+
 # dbrowser
 
 **Browser automation that spends tokens like a miser.**
@@ -11,6 +13,10 @@ Works from your own Chrome (extension), from a CLI, from a REST API, or as an MC
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
+
+<img src="docs/assets/demo.gif" alt="dbrowser typing a search, opening a product and adding it to the cart, with a cursor and caption before each action" width="860">
+
+<sub>Real run, real Gemini models, about $0.001: type a search, open the product, add it to the cart. The cursor and caption show what it is about to do.</sub>
 
 </div>
 
@@ -50,6 +56,22 @@ Real models, 9-10 December 2026, auto mode. Small samples: treat them as a start
 Decision-first wins on multi-step work. On one-step lookups the generative model's URL shortcut can be cheaper.
 Reproduce with `python -m dbrowser.cli bench bench/local_tasks.jsonl --variants full,none,llm_only`.
 
+## Screenshots
+
+<table>
+<tr>
+<td width="34%"><img src="docs/assets/panel_run.png" alt="The side panel in Chrome: a running task with each step, who decided it and the live cost"></td>
+<td width="66%"><img src="docs/assets/dashboard.png" alt="The dashboard: tasks, success rate, cost per task, share of cheap steps and the Decision 1 calibration chart"></td>
+</tr>
+<tr>
+<td align="center"><sub>Side panel in your own Chrome: each step, who decided it, live cost</sub></td>
+<td align="center"><sub>Dashboard: cost per task, cheap-step share, Decision 1 calibration</sub></td>
+</tr>
+</table>
+
+The demo above and the dashboard come from three real runs on the [demo shop](examples/demo-shop): 100% finished, $0.0006 per task,
+90% of steps decided without the large model. That is a tiny sample on an easy site. It shows the tool works, not how it fares on the open web.
+
 ## How a step works
 
 ```
@@ -84,6 +106,13 @@ Try it without any key (no model calls):
 
 ```bash
 python -m dbrowser.cli observe https://news.ycombinator.com --goal "open the top story"
+```
+
+Want something safe to try it on? There is a [demo shop](examples/demo-shop) in the repo:
+
+```bash
+python -m http.server 8080 --directory examples/demo-shop &
+python -m dbrowser.cli run "Type 'mouse' into the search box, search, open the Wireless Mouse and add it to the cart" http://127.0.0.1:8080/index.html --headed
 ```
 
 Run a task:
@@ -169,6 +198,8 @@ Environment variables (put them in `.env`, see [`.env.example`](.env.example)):
 | `DB_MAX_TASK_COST` | per-task spend cap (default $0.25) |
 | `DB_HEADLESS=0` | show the browser |
 | `DB_TRACE_DIR` | where step traces go |
+| `DB_RECORD_VIDEO_DIR` | record a `.webm` of each isolated task (handy for demos and bug reports) |
+| `DB_SHOW=1` | outline the target and show a caption before each action |
 
 Every step is written to `traces/<task>.jsonl` with the Decision 1 probabilities and the action taken. That is the data you use to
 pick good thresholds.
@@ -196,6 +227,7 @@ approvals on, and do not point it at accounts you cannot afford to lose.
 | `dbrowser/server.py`, `cli.py` | FastAPI backend, CLI, MCP bridge |
 | `extension/`, `extension-ui/` | Chrome extension (MV3) and its React + Vite + Tailwind side panel source |
 | `tests/` | offline tests: a local test shop plus fake models, and real-Chromium extension tests |
+| `examples/demo-shop/` | a small static shop to try the agent on safely |
 | `bench/` | task files and result CSVs for the ablations |
 | `docs/research/` | the research notes behind the design |
 
