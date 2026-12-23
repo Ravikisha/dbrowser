@@ -148,6 +148,8 @@ from dbrowser.decision import register_backend
 register_backend("my-model", lambda cfg: MyBackend(cfg))  # then: DB_DECISION_BACKEND=my-model
 ```
 
+Already use Claude Code? `DB_DECISION_BACKEND=claude` and `DB_LLM_BACKEND=claude` use its login instead of Gemini, with no API key.
+
 A pure-Python `heuristic` backend ships with the project. It needs no API key, scores elements by how well they match the goal,
 and is good enough for simple pages and for tests. It is much weaker than a real model on unfamiliar sites. The interface, an
 example backend and the entry-point hook for packages are in [docs/pluggable-decision.md](docs/pluggable-decision.md).

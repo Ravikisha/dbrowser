@@ -220,6 +220,12 @@ def _openai_factory(cfg: Config):
     return OpenAILLM(cfg)
 
 
+def _claude_factory(cfg: Config):
+    from .claude_code import ClaudeLLM
+
+    return ClaudeLLM(cfg)
+
+
 def _llm_entry_points() -> dict:
     from importlib.metadata import entry_points
 
@@ -254,6 +260,7 @@ def make_llm(cfg: Config, name: str | None = None):
 
 register_llm_backend("gemini", _gemini_factory)
 register_llm_backend("openai", _openai_factory)
+register_llm_backend("claude", _claude_factory)
 
 
 class GeminiLLM:

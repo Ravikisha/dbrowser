@@ -5,6 +5,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- `claude` decision and LLM backends: Claude Code answers in place of the Gemini models, using the login it already has. Set `DB_DECISION_BACKEND=claude` and `DB_LLM_BACKEND=claude`. Calls run with no built-in tools, MCP servers or settings.
+
 ## [0.4.0] - 2026-12-19
 
 ### Security

@@ -90,6 +90,11 @@ class Config:
     # Sampling temperature for the openai backend. 0 keeps JSON extraction and action choice as repeatable as the server allows.
     llm_temperature: float = field(default_factory=lambda: _f("DB_LLM_TEMPERATURE", 0.0))
 
+    # `claude` backends (Claude Code): model for the many small decisions, model for the harder fallback, time limit per call.
+    claude_model: str = field(default_factory=lambda: os.environ.get("DB_CLAUDE_MODEL", "haiku"))
+    claude_llm_model: str = field(default_factory=lambda: os.environ.get("DB_CLAUDE_LLM_MODEL", "sonnet"))
+    claude_timeout_s: float = field(default_factory=lambda: _f("DB_CLAUDE_TIMEOUT", 90))
+
     # Gating thresholds (tune from calibration data).
     tau_target: float = field(default_factory=lambda: _f("DB_TAU_TARGET", 0.80))
     tau_done: float = field(default_factory=lambda: _f("DB_TAU_DONE", 0.85))
@@ -154,7 +159,9 @@ class Config:
 
     def __post_init__(self) -> None:
         if self.prices is None:
-            self.prices = Prices(0.10, *self._llm_prices())
+            # Claude Code runs on a Claude login, not per-token billing here: show $0 instead of a wrong number.
+            on_claude = (self.decision_backend or "").strip().lower() == "claude"
+            self.prices = Prices(0.0 if on_claude else 0.10, *self._llm_prices())
 
     def _llm_prices(self) -> tuple[float, float, float]:
         """(input, cached input, output) USD per 1M tokens for the fallback model.

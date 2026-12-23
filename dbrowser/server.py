@@ -545,9 +545,9 @@ def create_app(
             "extension_info": hub.info if hub and hub.connected else None,
             "headless": cfg.headless,
             "show_actions": cfg.show_actions,
-            "decision_model": cfg.decision_model,
+            "decision_model": getattr(state.get("dec"), "model", cfg.decision_model),
             "llm_backend": cfg.llm_backend,
-            "llm_model": cfg.llm_model,
+            "llm_model": getattr(state.get("llm"), "model", cfg.llm_model),
             "llm_configured": state.get("llm") is not None,
             "auth": not registry.open_mode,
         }

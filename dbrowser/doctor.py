@@ -90,6 +90,12 @@ def check_llm_backend(online: bool = False) -> Result:
                 )
             return Result("llm backend", PASS, f"{base}, {key_note}, reachable")
         return Result("llm backend", PASS, f"{base}, {key_note} (reachability not tested, use --online)")
+    if name == "claude":
+        from .claude_code import find_claude
+
+        if not find_claude():
+            return Result("llm backend", FAIL, "the `claude` command was not found", "Install Claude Code or set DB_CLAUDE_BIN.")
+        return Result("llm backend", PASS, "Claude Code found (sign-in not tested)")
     return Result("llm backend", PASS, f"custom backend {name!r} (not checked)")
 
 

@@ -1,11 +1,15 @@
 import asyncio
 import functools
 import http.server
+import os
 import sys
 import threading
 from pathlib import Path
 
 import pytest
+
+# The developer's own .env must not change what the tests check: real variables win over .env, so pin the defaults first.
+os.environ["DB_DECISION_BACKEND"] = os.environ["DB_LLM_BACKEND"] = "gemini"
 
 from dbrowser.browser import BrowserPool, PageDriver
 from dbrowser.config import Config

@@ -162,6 +162,13 @@ def _builtin_heuristic(cfg: Config) -> DecisionBackend:
     return HeuristicDecisionClient(cfg)
 
 
+def _builtin_claude(cfg: Config) -> DecisionBackend:
+    from .claude_code import ClaudeDecisionClient
+
+    return ClaudeDecisionClient(cfg)
+
+
+register_backend("claude", _builtin_claude)
 register_backend("gemini", lambda cfg: GeminiDecisionClient(cfg))
 register_backend("heuristic", _builtin_heuristic)
 

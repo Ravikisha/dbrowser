@@ -32,6 +32,7 @@ escalates to the generative model instead of guessing.
 
 ```bash
 DB_DECISION_BACKEND=gemini      # default, needs GEMINI_API_KEY
+DB_DECISION_BACKEND=claude      # built in, uses Claude Code and its login
 DB_DECISION_BACKEND=heuristic   # built in, pure Python, no API key, no network
 ```
 
@@ -84,6 +85,17 @@ register_backend("first-button", lambda cfg: FirstButton())
 
 Run it with `DB_DECISION_BACKEND=first-button python -m dbrowser.cli run "..." https://example.com` after importing
 the module that registers it (or ship it as an entry point so it is found automatically).
+
+## The built-in `claude` backend
+
+`DB_DECISION_BACKEND=claude` answers the questions with Claude Code (the `claude` command and the login it already has), so no
+Gemini key is needed. `DB_LLM_BACKEND=claude` does the same for the fallback model. The two are independent, so you can mix them
+with Gemini. `DB_CLAUDE_MODEL` (default `haiku`) is used for decisions, `DB_CLAUDE_LLM_MODEL` (default `sonnet`) for the fallback,
+`DB_CLAUDE_TIMEOUT` (default 90) is the limit per call in seconds, and `DB_CLAUDE_BIN` points at the program when it is not on PATH.
+
+Every call runs without built-in tools, MCP servers, settings or hooks, in an empty folder, because page text is untrusted. Its confidence is the
+model's own estimate, not a calibrated probability like Decision 1's. A call takes a few seconds and counts against your Claude
+allowance; the cost ledger shows $0.
 
 ## The built-in `heuristic` backend
 
