@@ -25,7 +25,9 @@ The extension tests start a real Chromium with the extension loaded. On a headle
 - Issues labelled **good first issue** are small and self-contained.
 - Adding a test case for a page layout that fooled the agent is one of the most useful contributions. See `tests/` and
   `bench/*.jsonl` for the format.
-- Support for a second decision model is on the roadmap. Open an issue first so we agree on the interface.
+- To try a decision backend without an API key, set `DB_DECISION_BACKEND=heuristic`. See the
+  [decision backend guide](docs/pluggable-decision.md) and [backend tests](tests/test_decision_backends.py).
+  Before adding a backend, open an issue so we can agree on the interface.
 
 ## Pull requests
 
