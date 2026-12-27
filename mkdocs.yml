@@ -16,6 +16,7 @@ theme:
 nav:
   - Home: index.md
   - Guides:
+      - REST API: api.md
       - Pluggable decision models: pluggable-decision.md
       - Pluggable LLM backends: pluggable-llm.md
       - Doctor: doctor.md
